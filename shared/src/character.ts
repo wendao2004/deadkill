@@ -43,24 +43,26 @@ import {
   SLIDE_ENTRY_SPEED,
   SLIDE_EXIT_SPEED,
   SLIDE_MIN_ENTRY,
+  SLIDE_ENTRY_MULT,
+  SLIDE_HOP_COOLDOWN,
+  SLIDE_JUMP_UP_MULT,
   SLIDE_MIN_SPEED_TO_START,
   SLIDE_STEER,
-  CLIMB_COOLDOWN,
-  CLIMB_EXHAUST_COOLDOWN,
-  CLIMB_GRAB_MAX_VY,
-  CLIMB_MAX_CONTACT,
-  CLIMB_REACH,
-  CLIMB_SPEED,
-  CLIMB_STICK,
-  CLIMB_TIME,
+  JUMP_CUT_FACTOR,
+  JUMP_CUT_MIN_VY,
+  WALL_CONTACT_WINDOW,
+  WALL_JUMP_COOLDOWN,
+  WALL_JUMP_MAX_SPEED,
   WALL_JUMP_PUSH,
   WALL_JUMP_UP,
+  WALL_REACH,
   SPEED_SPRINT,
   SPRINT_FORWARD_DOT,
   SPRINT_FADE_TIME,
   SPRINT_START_DELAY,
   StateFlags,
   TERMINAL_SPEED,
+  VAULT_AIR_MAX_VY,
   VAULT_MAX_HEIGHT,
   VAULT_MIN_HEIGHT,
   VAULT_REACH,
@@ -124,6 +126,14 @@ export class Character {
   private slideCooldown = 0
   private slideDirX = 0
   private slideDirZ = 0
+  /**
+   * 滑铲中已连续离地的时长（秒）。
+   *
+   * 胶囊在起滑那一帧变矮，角色控制器会先报一帧"离地"再贴回地面 ——
+   * 如果一离地就结束滑铲，每次滑铲都会"断一帧再重开"，玩家看到的是抖。
+   * 只有真正掉了 0.08s 以上（滑出高台边缘）才结束。
+   */
+  private slideAir = 0
   private prevCrouchHeld = false
   /** 翻越状态：一段短促的脚本位移，期间不接受普通移动输入。 */
   vaulting = false
@@ -147,20 +157,26 @@ export class Character {
   /** 本次离地期间的最大下落速度（米/秒，正数）。 */
   private fallSpeed = 0
   /**
-   * 攀爬状态：贴着墙向上爬一段，蹬墙跳的前置。
-   *
-   * 只在空中触发（走到墙边不会自动开始爬），按住前进持续爬升，松开/超时
-   * 脱离；期间按跳跃 = 蹬墙跳。
+   * 攀爬机制已移除（2026-12-04 跑酷重做）：抓墙向上爬把动量吃掉、再把
+   * 玩家钉在墙上一秒，正是"爬墙过度不自然"的来源。墙面玩法改成**蹬墙跳**
+   * ——一拳弹开，切向速度保留。字段保留只是为了快照/远端动画的读取路径
+   * 不用改（恒为 false）。
    */
-  climbing = false
-  private climbTime = 0
-  private climbNormalX = 0
-  private climbNormalZ = 0
-  private climbCooldown = 0
-  /** 本次离地后累计贴墙时长；落地才清零。 */
-  private wallContact = 0
-  /** 体力耗尽：落地前禁止再抓墙。 */
-  private climbLocked = false
+  readonly climbing = false
+  /** 本次离地后最近一次贴墙的法线（由碰撞结果记录），蹬墙跳的兜底判定。 */
+  private wallNormalX = 0
+  private wallNormalZ = 0
+  /** 碰撞记录的有效期；>0 表示"刚刚确实贴着墙"。 */
+  private wallContactTimer = 0
+  /** 蹬墙跳冷却：允许两墙连跳，不允许对同一面墙原地无限蹬。 */
+  private wallJumpCooldown = 0
+  /** 本次跳跃是否已经做过"松键切断"（每次起跳重置）。 */
+  private jumpCutDone = false
+  /**
+   * 本次离地时定格的水平速率上限（米/秒）。空中转向时目标速率取它，
+   * 而不是逐帧衰减的当前速率 —— 否则 7m/s 转个弯就只剩 3.8。
+   */
+  private airCap = 0
   /** 跳跃容错窗口：预输入、coyote、冷却。三者都是"隐藏输入误差"的。 */
   private jumpBuffer = 0
   private jumpCooldown = 0
@@ -265,11 +281,10 @@ export class Character {
       this.mantleCooldown = 0
       this.landingLag = 0
       this.fallSpeed = 0
-      this.climbing = false
-      this.climbTime = 0
-      this.climbCooldown = 0
-      this.wallContact = 0
-      this.climbLocked = false
+      this.wallJumpCooldown = 0
+      this.wallContactTimer = 0
+      this.jumpCutDone = false
+      this.airCap = 0
       this.prevCrouchHeld = false
       this.jumpBuffer = 0
       this.jumpCooldown = 0
@@ -285,6 +300,56 @@ export class Character {
       },
       true,
     )
+  }
+
+  /**
+   * 预测回滚：按服务端快照恢复"动作姿态"。
+   *
+   * teleport(keepInputState=true) 只拨位置、保留动作状态 —— 这解决了"回滚
+   * 打断滑铲"，但留下了另一半问题：**客户端的状态比服务端超前**（它已经
+   * 处理了快照里还没确认的输入）。重放一旦从"超前的姿态"开始，就和当初
+   * 那次推演不一致：滑铲的 slideTime 对不上、胶囊高矮对不上（蹲姿差 0.25m），
+   * 于是重放出来的位置总是偏差几个厘米，每次快照又触发一次修正 ——
+   * 表现就是局内滑铲"一卡一卡"、跳跃按下去先弹起来又被打回地面。
+   *
+   * 正确的做法是：回滚到服务端那一步的姿态，再重放未确认输入。姿态里
+   * 只有这三个位在协议里（Sliding / Crouching / Sprinting），slideTime
+   * 这类内部计时器没法同步，按"刚进滑铲"重建（只影响滑行的阻力曲线）。
+   */
+  syncAuthoritativePose(
+    flags: { sliding: boolean; crouching: boolean; sprinting: boolean },
+    /** 未确认输入的累计时长（秒）：slideTime 要倒退回服务端那一步。 */
+    rewind = 0,
+  ): void {
+    const crouch = flags.sliding || flags.crouching
+    if (crouch !== this.crouching) {
+      this.crouching = crouch
+      this.setCapsuleHalfHeight(crouch ? this.crouchHalfHeight : this.standHalfHeight)
+    }
+    this.sliding = flags.sliding
+    // 不能归零：归零等于每次快照都把滑铲退回"低阻力爆发段"，客户端会比
+    // 服务端滑得更远、更快，然后被反复修回去。按未确认输入的总时长倒推。
+    this.slideTime = Math.max(0, this.slideTime - rewind)
+    this.slideAir = 0
+    this.sprinting = flags.sprinting
+    if (flags.sprinting) this.sprintFade = 1
+  }
+
+  /**
+   * 重放前清空"按键边沿"状态。
+   *
+   * 重放会从头再执行一遍未确认的输入，按下/松开的边沿必须回到"还没发生过"，
+   * 否则重放里的那一次起跳会被上一次执行留下的 jumpLatch 吃掉 —— 玩家看到
+   * 的就是"跳了一下又被拽回地面"。冷却也一起归零，否则重放出来的跳跃时刻
+   * 会和当初那次推演差几帧。
+   */
+  resetInputEdges(): void {
+    this.jumpLatch = false
+    this.prevJumpHeld = false
+    this.jumpBuffer = 0
+    this.prevCrouchHeld = false
+    this.jumpCooldown = 0
+    this.wallJumpCooldown = 0
   }
 
   /** 用来让尸体不再阻挡子弹/射线。 */
@@ -308,14 +373,10 @@ export class Character {
     this.landingLag = Math.max(0, this.landingLag - dt)
     const wantsCrouch = (input.buttons & Buttons.Crouch) !== 0
     const ads = (input.buttons & Buttons.Ads) !== 0
-    // 落地就恢复“贴墙体力”：连续爬墙只在一次离地期间受限。
-    if (this.grounded) {
-      this.wallContact = 0
-      this.climbLocked = false
-    }
-    const crouchPressed = wantsCrouch && !this.prevCrouchHeld
     this.prevCrouchHeld = wantsCrouch
     this.slideCooldown = Math.max(0, this.slideCooldown - dt)
+    this.wallJumpCooldown = Math.max(0, this.wallJumpCooldown - dt)
+    this.wallContactTimer = Math.max(0, this.wallContactTimer - dt)
 
     // 翻越是一段脚本位移：期间不接受普通移动/跳跃输入，结束后自动落地。
     if (this.vaulting) {
@@ -323,37 +384,18 @@ export class Character {
       return
     }
 
-    // 攀爬：贴墙期间由 stepClimb 接管，普通移动/重力都不生效。
-    if (this.climbing) {
-      this.stepClimb(world, input, dt)
-      return
-    }
-    this.climbCooldown = Math.max(0, this.climbCooldown - dt)
-    // 空中朝墙按前进 → 先试翻沿，再试抓墙。顺序不能反：
-    //
-    // 旧实现先判抓墙，而抓墙的射线从脚上方 1.0m 打出，0.5~1.3m 的矮台
-    // 一样会被它命中 —— 玩家明明一个翻沿就能撑上去的箱子，却先被"粘"
-    // 在箱子侧面急停（vx=vz=vy 全部清零），再慢慢往上爬。这是"跳向
-    // 矮墙会卡住"的直接原因。
-    //
-    // 抓墙窗口同时收紧到 vy ≤ 1.2：跳跃上升段（最高 5.0 m/s）不抓，
-    // 只在接近顶点/下落时才允许扒住，避免跳跃中途被吸在墙上。
+    // 空中朝墙按住前进 → 自动翻沿：0.5~1.3m 的矮台直接撑上去，不让玩家
+    // "跳向箱子被挡停再原地跳"。只在下落/顶点段生效，上升段交给普通跳跃
+    // （否则跳跃才起跳就被翻越动作截断，看起来像跳不起来）。
     if (!this.grounded && !this.sliding && input.forward > 0.5) {
-      if (this.vy <= CLIMB_GRAB_MAX_VY + 0.1 && this.mantleCooldown <= 0 && this.tryVault(world, input)) {
+      if (this.vy <= VAULT_AIR_MAX_VY && this.mantleCooldown <= 0 && this.tryVault(world, input)) {
         this.mantleCooldown = 0.6
-        return
-      }
-      if (
-        this.climbCooldown <= 0 &&
-        this.vy <= CLIMB_GRAB_MAX_VY &&
-        this.tryClimb(world, input)
-      ) {
-        this.stepClimb(world, input, dt)
         return
       }
     }
 
     if (this.grounded && this.vy < 0) this.vy = GROUND_STICK_VY
+    if (this.grounded) this.airCap = 0
 
     // ---- 跳跃窗口：只要一次按下，按住不会连跳 ----
     this.jumpCooldown = Math.max(0, this.jumpCooldown - dt)
@@ -366,13 +408,35 @@ export class Character {
     if (jumpHeld && !this.prevJumpHeld && !this.jumpLatch) this.jumpBuffer = JUMP_BUFFER
     this.prevJumpHeld = jumpHeld
 
-    // ---- 滑铲：冲刺中按下蹲触发；胶囊立刻降到蹲姿 ----
+    // ---- 蹬墙跳：空中按跳 + 贴着墙 → 沿法线弹开、切向速度保留 ----
+    // 攀爬已移除：墙面玩法是"弹"不是"爬"。放在滑铲/地面逻辑之前——空中
+    // 只有这一个跳跃入口，不能被 "wantsCrouch/落地" 这类地面条件吃掉。
+    if (
+      !this.grounded &&
+      this.jumpBuffer > 0 &&
+      this.wallJumpCooldown <= 0 &&
+      this.tryWallJump(world, input)
+    ) {
+      return
+    }
+
+    // ---- 滑铲 ----
     const speedNow = Math.hypot(this.vx, this.vz)
+    // 滑出高台边缘：连续离地 0.08s 以上才算"滑出去了"，保留速度交回空中
+    // 控制（冷却清零，落地按住蹲就能续滑）。起滑那一帧的假离地不算。
+    if (this.sliding) {
+      this.slideAir = this.grounded ? 0 : this.slideAir + dt
+      if (this.slideAir > 0.08) this.endSlide(false, 0)
+    } else {
+      this.slideAir = 0
+    }
+    // 按住蹲 + 速度够 → 滑铲。用"按住"而不是"按下瞬间"：滑铲跳落地时
+    // 玩家通常一直按着蹲，那一刻不该要求重新点一下（Apex 的续滑就是按住续的）。
     if (
       !this.sliding &&
-      crouchPressed &&
-      this.sprinting &&
       this.grounded &&
+      wantsCrouch &&
+      this.landingLag <= 0 &&
       speedNow >= SLIDE_MIN_SPEED_TO_START &&
       this.slideCooldown <= 0
     ) {
@@ -437,6 +501,7 @@ export class Character {
         grounded: this.grounded,
         sprinting: this.sprinting,
         sprintFade: this.sprintFade,
+        airCap: this.airCap > 0 ? this.airCap : undefined,
       }
       const move = computeMoveVelocity(input, state, dt, ads)
       this.vx = move.vx
@@ -481,20 +546,26 @@ export class Character {
         canJump = false
       }
       if (canJump) {
-        if (this.sliding) {
-          // 滑铲跳：保留入场爆发。空中只能补充、不能放大动量（见 sim.ts），
-          // 所以这里给到 SLIDE_ENTRY_SPEED 不会变成速度叠加漏洞。
+        const slideJump = this.sliding
+        if (slideJump) {
+          // 滑铲跳：带着滑行速度起跳，这是整套身法的节奏核心。
+          // 速度封顶 SLIDE_ENTRY_SPEED（空中不会放大动量，见 sim.ts）；
+          // 下限给 SLIDE_MIN_ENTRY，避免"滑到尾速只剩 2.6 跳一下"变得没有意义。
           const sp = Math.hypot(this.vx, this.vz)
-          const cap = SLIDE_ENTRY_SPEED
-          if (sp > cap) {
-            this.vx *= cap / sp
-            this.vz *= cap / sp
+          const carry = Math.max(SLIDE_MIN_ENTRY, Math.min(SLIDE_ENTRY_SPEED, sp))
+          if (sp > 1e-4) {
+            this.vx *= carry / sp
+            this.vz *= carry / sp
           }
           this.sliding = false
-          this.slideCooldown = SLIDE_COOLDOWN
           this.slideTime = 0
+          // 短冷却：落地按住蹲就能续滑（Apex 的 slide-hop 就是这样连的）。
+          this.slideCooldown = SLIDE_HOP_COOLDOWN
         }
-        this.vy = JUMP_SPEED
+        this.vy = JUMP_SPEED * (slideJump ? SLIDE_JUMP_UP_MULT : 1)
+        // 离地定格：空中转向的目标速率就按这一跳的离地速度算。
+        this.airCap = Math.max(this.airCap, Math.hypot(this.vx, this.vz))
+        this.jumpCutDone = false
         this.jumpBuffer = 0
         this.jumpCooldown = JUMP_COOLDOWN
         this.coyote = 0
@@ -502,6 +573,19 @@ export class Character {
         this.jumpLatch = true
         jumpedThisTick = true
       }
+    }
+
+    // 可变跳跃高度：还在上升段就松手 → 把剩余垂直速度切掉一半。
+    // 按住跳满 0.60m、点一下只抬 0.35m —— 上箱子/翻窗时这一下差别很大。
+    if (
+      !jumpedThisTick &&
+      !this.grounded &&
+      !this.jumpCutDone &&
+      !jumpHeld &&
+      this.vy > JUMP_CUT_MIN_VY
+    ) {
+      this.vy *= JUMP_CUT_FACTOR
+      this.jumpCutDone = true
     }
 
     if (!jumpedThisTick) {
@@ -524,6 +608,24 @@ export class Character {
     this.controller.computeColliderMovement(this.collider, desired)
     const moved = this.controller.computedMovement()
     this.grounded = this.controller.computedGrounded()
+
+    // 记下"刚刚撞到垂直墙面"的法线：蹬墙跳的兜底判定。射线只在按跳那一帧
+    // 打，撞墙这一帧的法线更可靠（玩家可能根本没按方向键、只是被墙擦到）。
+    if (!this.grounded) {
+      const count = this.controller.numComputedCollisions()
+      for (let i = 0; i < count; i++) {
+        const collision = this.controller.computedCollision(i)
+        if (!collision) continue
+        // normal1 = 障碍物表面的外法线，天然指向玩家、背离墙面。
+        const n = collision.normal1
+        const horiz = Math.hypot(n.x, n.z)
+        if (horiz < 0.55 || Math.abs(n.y) > 0.55) continue
+        this.wallNormalX = n.x / horiz
+        this.wallNormalZ = n.z / horiz
+        this.wallContactTimer = WALL_CONTACT_WINDOW
+        break
+      }
+    }
 
     // 硬着陆：记下离地期间的最大下落速度，落地那一下决定要不要缓冲。
     if (!wasGrounded && this.grounded) {
@@ -563,7 +665,9 @@ export class Character {
 
     dx /= length
     dz /= length
-    const target = Math.max(SLIDE_MIN_ENTRY, Math.min(SLIDE_ENTRY_SPEED, currentSpeed * 1.3))
+    // 入场爆发：冲刺 7.01 × 1.32 ≈ 9.25（被 SLIDE_ENTRY_SPEED 封顶）。
+    // 从高速落地续滑时不会被"再放大"，因为档位本来就顶着上限。
+    const target = Math.max(SLIDE_MIN_ENTRY, Math.min(SLIDE_ENTRY_SPEED, currentSpeed * SLIDE_ENTRY_MULT))
     this.vx = dx * target
     this.vz = dz * target
     this.sliding = true
@@ -635,7 +739,7 @@ export class Character {
    * 一口速度：早松蹲的回报是"站起来还能跑"，而不是白白浪费一次滑铲。
    * 上限仍是入场速度，不能靠反复滑铲叠加速度。
    */
-  private endSlide(cancelled = false): void {
+  private endSlide(cancelled = false, cooldown = SLIDE_COOLDOWN): void {
     if (cancelled) {
       const speed = Math.hypot(this.vx, this.vz)
       if (speed > 1e-4) {
@@ -647,7 +751,7 @@ export class Character {
     }
     this.sliding = false
     this.slideTime = 0
-    this.slideCooldown = SLIDE_COOLDOWN
+    this.slideCooldown = cooldown
   }
 
   /**
@@ -774,147 +878,95 @@ export class Character {
   }
 
   /**
-   * 尝试抓住前方墙面。
+   * 蹬墙跳：空中贴着墙按跳 → 沿墙面法线弹开，切向动量保留。
    *
-   * 判定用一条带法线的射线：法线必须大致水平（竖墙），否则那是地面或斜坡；
-   * 墙面还必须比脚底高出一人多（1.6m 以上），否则交给翻越/攀沿处理。
+   * 和旧的"抓墙-向上爬"是两种哲学：
+   * - 爬墙：动量清零 → 向上挪 1.3m → 掉下来，慢、粘、不可连；
+   * - 蹬墙：切向速度原样带走（沿墙跑多快，弹出去就多快），法线方向补
+   *   WALL_JUMP_PUSH 的推力，垂直给 WALL_JUMP_UP。两墙之间能连跳，
+   *   滑铲跳带 9m/s 撞墙再蹬 → 9.6m/s 的弹射，这就是身法。
+   *
+   * 判定顺序：先信上一帧的碰撞法线（0.12s 内有效），再用四条射线兜底
+   * —— 起跳瞬间机体可能已被控制器推开几厘米，射线保证"擦着墙按跳"
+   * 也算数。
    */
-  private tryClimb(world: World, input: PlayerInput): boolean {
-    if (this.climbLocked) return false
-    const feet = this.feet
-    const fwd = yawToForward(input.yaw)
-    const origin = {
-      x: feet.x + fwd.x * this.radius * 0.6,
-      y: feet.y + 1.0,
-      z: feet.z + fwd.z * this.radius * 0.6,
+  private tryWallJump(world: World, input: PlayerInput): boolean {
+    const normal = this.findWallNormal(world, input)
+    if (!normal) return false
+
+    const nx = normal.x
+    const nz = normal.z
+    // 切向：去掉朝墙里的速度分量（into < 0），沿墙的分量原样保留。
+    const into = this.vx * nx + this.vz * nz
+    let vx = this.vx - nx * Math.min(into, 0)
+    let vz = this.vz - nz * Math.min(into, 0)
+    // 沿法线弹出去。
+    vx += nx * WALL_JUMP_PUSH
+    vz += nz * WALL_JUMP_PUSH
+
+    // 封顶：不让"贴墙反复蹬"变成速度放大器。
+    const speed = Math.hypot(vx, vz)
+    if (speed > WALL_JUMP_MAX_SPEED) {
+      const k = WALL_JUMP_MAX_SPEED / speed
+      vx *= k
+      vz *= k
     }
-    const hit = world.castRayAndGetNormal(
-      new Ray(origin, fwd),
-      CLIMB_REACH,
-      true,
-      undefined,
-      undefined,
-      this.collider,
-    )
-    if (!hit) return false
-    const n = hit.normal
-    const horiz = Math.hypot(n.x, n.z)
-    if (horiz < 0.55 || Math.abs(n.y) > 0.55) return false
 
-    // 墙面要够高：从脚上方 1.8m 处再打一条向前的射线，还撞到同一面墙才算"墙"。
-    const tallProbe = world.castRay(
-      new Ray({ x: feet.x, y: feet.y + 1.8, z: feet.z }, fwd),
-      CLIMB_REACH + this.radius,
-      true,
-      undefined,
-      undefined,
-      this.collider,
-    )
-    if (!tallProbe) return false
-
-    this.climbing = true
-    this.climbTime = 0
-    this.climbNormalX = n.x / horiz
-    this.climbNormalZ = n.z / horiz
+    this.vx = vx
+    this.vz = vz
+    this.vy = WALL_JUMP_UP
+    this.grounded = false
     this.sliding = false
-    // 软抓住：只去掉朝墙里的速度分量，沿墙的切向分量保留六成。
-    // 旧实现 vx=vz=vy 全部清零，抓墙瞬间是一次急停 —— 贴着墙跑跳想
-    // 抓墙的玩家会感到"啪一下冻住"，这也是"跳跃卡卡的"的一部分。
-    // vy 不清：紧接的 stepClimb 会接管成爬升速度。
-    const nvx = this.climbNormalX
-    const nvz = this.climbNormalZ
-    // 切向分量 = 速度 − 法线上的投影。朝墙抓（into<0）保留六成；
-    // 正在离开墙面时保留九成，别把玩家的跳离意图吃掉。
-    const into = this.vx * nvx + this.vz * nvz
-    const tx = this.vx - nvx * into
-    const tz = this.vz - nvz * into
-    const keep = into < 0 ? 0.6 : 0.9
-    this.vx = tx * keep
-    this.vz = tz * keep
-    this.crouching = false
+    this.jumpBuffer = 0
+    this.jumpLatch = true
+    // 蹬墙后重新定格空气上限：弹射出来的速度就是新的"动量预算"。
+    this.airCap = Math.hypot(vx, vz)
+    // 蹬墙跳不吃"松键切断"：这是一次固定力度的弹射，不是可以短按的可变跳。
+    // 否则点一下跳就只弹 0.2m 高，两墙之间根本连不起来。
+    this.jumpCutDone = true
+    this.wallJumpCooldown = WALL_JUMP_COOLDOWN
+    this.wallContactTimer = 0
+    if (this.crouching && this.canStandUp(world)) {
+      this.setCapsuleHalfHeight(this.standHalfHeight)
+      this.crouching = false
+    }
     return true
   }
 
-  /**
-   * 攀爬积分：贴墙向上，最多 CLIMB_TIME；按跳跃 = 蹬墙跳。
-   *
-   * 爬升时朝墙里按一点速度（CLIMB_STICK），否则角色控制器会因为胶囊与墙的
-   * 间隙每帧失去接触，表现为沿着墙"抖着往上飘"。
-   */
-  private stepClimb(world: World, input: PlayerInput, dt: number): void {
-    this.climbTime += dt
-    this.wallContact += dt
-    // 长时间贴同一面墙：强制脱手坠落。重新抓墙不会清 wallContact，
-    // 所以“爬-掉-再爬”也会在累计 1.15s 后失效，直到真正落地。
-    if (this.wallContact >= CLIMB_MAX_CONTACT) {
-      this.climbing = false
-      this.climbLocked = true
-      this.climbCooldown = CLIMB_EXHAUST_COOLDOWN
-      this.vx = 0
-      this.vz = 0
-      this.vy = -1.6
-      return
-    }
-
-    // 跳跃：蹬墙跳。方向是墙面法线（朝外墙），加向上速度。
-    const jumpHeld = (input.buttons & Buttons.Jump) !== 0
-    if (!jumpHeld) this.jumpLatch = false
-    if (jumpHeld && !this.prevJumpHeld && !this.jumpLatch) {
-      this.vy = WALL_JUMP_UP
-      this.vx = this.climbNormalX * WALL_JUMP_PUSH
-      this.vz = this.climbNormalZ * WALL_JUMP_PUSH
-      this.climbing = false
-      this.climbCooldown = CLIMB_COOLDOWN
-      this.jumpLatch = true
-      this.grounded = false
-      this.prevJumpHeld = jumpHeld
-      return
-    }
-    this.prevJumpHeld = jumpHeld
-
-    // 仍贴着墙？从胸口朝墙里打一条短射线。
+  /** 找身边的垂直墙面：先信最近的碰撞法线，再用四条射线兜底。 */
+  private findWallNormal(world: World, input: PlayerInput): { x: number; z: number } | null {
+    if (this.wallContactTimer > 0) return { x: this.wallNormalX, z: this.wallNormalZ }
     const feet = this.feet
-    const still = world.castRay(
-      new Ray(
-        { x: feet.x, y: feet.y + 1.0, z: feet.z },
-        { x: -this.climbNormalX, y: 0, z: -this.climbNormalZ },
-      ),
-      // 从胶囊中心往墙里打：长度必须覆盖半径 + 间隙，否则隔着 0.6m 就
-      // 误判成"已经脱墙"，表现为抓上去立刻掉下来。
-      this.radius * 2 + 0.55,
-      true,
-      undefined,
-      undefined,
-      this.collider,
-    )
-    if (!still || input.forward < 0.3 || this.climbTime > CLIMB_TIME) {
-      this.climbing = false
-      this.climbCooldown = CLIMB_COOLDOWN
-      return
-    }
+    const y = feet.y + 1.0
+    const fwd = yawToForward(input.yaw)
+    const right = yawToRight(input.yaw)
+    const dirs: { x: number; z: number }[] = [fwd, { x: -fwd.x, z: -fwd.z }, right, { x: -right.x, z: -right.z }]
+    // 速度方向也算一条：贴着墙横飞时最可能朝那边。
+    const sp = Math.hypot(this.vx, this.vz)
+    if (sp > 0.5) dirs.push({ x: this.vx / sp, z: this.vz / sp })
 
-    this.controller.computeColliderMovement(this.collider, {
-      x: -this.climbNormalX * CLIMB_STICK * dt,
-      y: CLIMB_SPEED * dt,
-      z: -this.climbNormalZ * CLIMB_STICK * dt,
-    })
-    const moved = this.controller.computedMovement()
-    this.grounded = this.controller.computedGrounded()
-    const tr = this.body.translation()
-    this.body.setNextKinematicTranslation({
-      x: tr.x + moved.x,
-      y: tr.y + moved.y,
-      z: tr.z + moved.z,
-    })
-    this.vx = 0
-    this.vz = 0
-    this.vy = CLIMB_SPEED
-
-    // 爬到墙顶：交给翻越（它会找台面高度并撑上去）。0.12s 的延迟是
-    // 让玩家先看到"抓住墙"的姿势，而不是一贴墙就自动翻过去。
-    if (this.climbTime > 0.12 && this.tryVault(world, input)) {
-      this.climbing = false
+    const reach = this.radius + WALL_REACH
+    let best: { x: number; z: number } | null = null
+    let bestImpact = Infinity
+    for (const dir of dirs) {
+      const hit = world.castRayAndGetNormal(
+        new Ray({ x: feet.x, y, z: feet.z }, { x: dir.x, y: 0, z: dir.z }),
+        reach,
+        true,
+        undefined,
+        undefined,
+        this.collider,
+      )
+      if (!hit) continue
+      const n = hit.normal
+      const horiz = Math.hypot(n.x, n.z)
+      // 只认竖墙：地面/斜坡/台阶不是蹬墙的载体。
+      if (horiz < 0.55 || Math.abs(n.y) > 0.55) continue
+      if (hit.timeOfImpact >= bestImpact) continue
+      bestImpact = hit.timeOfImpact
+      best = { x: n.x / horiz, z: n.z / horiz }
     }
+    return best
   }
 
   private applyCrouch(world: World, wantsCrouch: boolean): void {

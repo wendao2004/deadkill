@@ -2720,13 +2720,18 @@ export class Renderer {
 
     // 速度 FOV：冲刺/坠落时视野轻微拉开，静止时回 1。ADS 必须比它更硬，
     // 否则开镜途中冲刺会让准星在屏幕上"呼吸"。
+    // 滑铲跳起飞后 sliding 已经清掉，但速度还在 8~9 —— 如果这时 FOV 直接
+    // 回到 1，弹射出去的一瞬间画面会"缩一下"，正好把身法的爽感吃掉。
+    // 所以空中只要比冲刺快，就按冲刺档保持视野。
     const moveTarget = sliding
       ? 1.085
       : sprinting
         ? CAMERA_FEEL.fov.sprint
-        : airborne && vy < -6
-          ? CAMERA_FEEL.fov.air
-          : 1
+        : airborne && speed > 7.01
+          ? 1.06
+          : airborne && vy < -6
+            ? CAMERA_FEEL.fov.air
+            : 1
     this.fovMove = approach(this.fovMove, moveTarget, CAMERA_FEEL.fov.moveTau, dt)
 
     // 带镜的枪在常规 ADS 收束之上再除一次倍数；不带镜时 adsZoom = 1，

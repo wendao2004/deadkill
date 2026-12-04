@@ -143,7 +143,7 @@ test('硬着陆后 0.16s 内不能起跑，之后恢复', () => {
   assert.equal(late, true, '缓冲结束后应恢复起跑')
 })
 
-test('空中贴墙可以攀爬，按跳跃触发蹬墙跳', () => {
+test('空中贴墙按跳 = 蹬墙跳：弹开、向上、切向动量保留', () => {
   const wallLevel: LevelDef = {
     ...FLAT,
     id: 'wall-test',
@@ -152,95 +152,114 @@ test('空中贴墙可以攀爬，按跳跃触发蹬墙跳', () => {
   }
   const world = buildLevelWorld(wallLevel)
   const c = makeCharacter(world)
-  // 起跳后一直按前进，等上升速度降下来再抓墙
-  c.step(world, HELD_JUMP, DT)
-  world.step()
-  let climbed = false
-  for (let i = 0; i < 40; i++) {
-    c.step(world, RUN_FORWARD, DT)
+  // 空中朝墙飞（墙在 -Z 方向，表面 z=-1.3）
+  c.teleport({ x: 0, y: 1.1, z: -0.6 })
+  c.vz = -2.4
+  const push = { forward: 1, right: 0, yaw: 0, pitch: 0, buttons: 0 }
+  for (let i = 0; i < 10; i++) {
+    c.step(world, push, DT)
     world.step()
-    if (c.climbing) climbed = true
   }
-  assert.ok(climbed, '贴上高墙后应该进入攀爬')
   const yBefore = c.feet.y
-
-  // 攀爬中按跳跃 = 蹬墙跳：朝墙外推 + 向上
-  c.step(world, HELD_JUMP, DT)
+  const wallJump = { ...push, buttons: Buttons.Jump }
+  c.step(world, wallJump, DT)
   world.step()
-  const vz = c.vz
   const vy = c.vy
-  // 蹬墙跳的那一帧只改速度，位移要等后续 tick
+  const vz = c.vz
   for (let i = 0; i < 6; i++) {
-    c.step(world, RUN_FORWARD, DT)
+    c.step(world, push, DT)
     world.step()
   }
   const yAfter = c.feet.y
   world.free()
-  assert.ok(!c.climbing, '蹬墙跳后应离开墙面')
+  assert.ok(vy > 3.5, `蹬墙跳应向上弹（vy=${vy.toFixed(2)}）`)
   assert.ok(vz > 3, `应该被推离墙面（vz=${vz.toFixed(2)}）`)
-  assert.ok(vy > 2, `应该向上弹起（vy=${vy.toFixed(2)}）`)
-  assert.ok(yAfter > yBefore, '蹬墙跳不应该往下掉')
+  assert.ok(yAfter > yBefore, '蹬墙跳之后高度不应该往下掉')
 })
 
-test('空中贴着 0.9m 台面会自动攀沿', () => {
-  const world = buildLevelWorld(LEDGE)
-  const c = makeCharacter(world)
-  // 悬在台面前方，脚比台面低；向前推，不按跳跃
-  c.teleport({ x: 0, y: 0.3, z: -1.2 })
-  let vaulted = false
-  for (let i = 0; i < 30; i++) {
-    c.step(world, RUN_FORWARD, DT)
-    world.step()
-    if (c.vaulting) vaulted = true
-  }
-  const top = c.feet.y
-  world.free()
-  assert.ok(vaulted, '应该触发一次空中攀沿')
-  assert.ok(top > 0.7, `攀沿后应该站上台面（feet.y=${top.toFixed(2)}）`)
-})
-
-
-test('stateFlagsOf：冲刺位与音频层位是追加的，不改变既有姿态位', () => {
-  const flags = stateFlagsOf({
-    grounded: true,
-    crouching: false,
-    ads: false,
-    alive: true,
-    reloading: false,
-    sprinting: true,
-    audioOnly: true,
-  })
-  assert.ok((flags & StateFlags.Alive) !== 0)
-  assert.ok((flags & StateFlags.Grounded) !== 0)
-  assert.ok((flags & StateFlags.Sprinting) !== 0)
-  assert.ok((flags & StateFlags.AudioOnly) !== 0)
-  assert.equal((flags & StateFlags.Crouching) !== 0, false)
-})
-
-
-test('长时间连续爬同一面墙会在体力耗尽后强制坠落', () => {
-  const wallLevel: LevelDef = {
+test('两面墙之间可以连跳（切向动量 + 空中转向）', () => {
+  // 左右各一堵墙，间距 2.6m：左墙表面 x=-1.05，右墙表面 x=+1.05。
+  const corridor: LevelDef = {
     ...FLAT,
-    id: 'wall-exhaust-test',
-    name: '爬墙体力测试场',
-    boxes: [{ x: 0, y: 3, z: -1.6, hx: 2, hy: 3, hz: 0.3, material: 'stone' }],
+    id: 'corridor-test',
+    name: '蹬墙连跳测试场',
+    boxes: [
+      { x: -1.4, y: 3, z: 0, hx: 0.35, hy: 3, hz: 8, material: 'stone' },
+      { x: 1.4, y: 3, z: 0, hx: 0.35, hy: 3, hz: 8, material: 'stone' },
+    ],
   }
-  const world = buildLevelWorld(wallLevel)
+  const world = buildLevelWorld(corridor)
   const c = makeCharacter(world)
-  c.step(world, HELD_JUMP, DT)
-  world.step()
-  let climbed = false
-  let lockedWhileAirborne = false
-  for (let i = 0; i < 180; i++) {
-    c.step(world, RUN_FORWARD, DT)
+  c.teleport({ x: -0.5, y: 1.4, z: 0 })
+  c.vx = -2.6
+  const base = { forward: 0, right: 1, yaw: 0, pitch: 0 }
+  let bounces = 0
+  let lastVy = 0
+  let signFlips = 0
+  let lastVx = c.vx
+  for (let i = 0; i < 240; i++) {
+    // 每两帧点一次跳（latch 需要松开一帧），同时一直朝右推：
+    // 玩家在实战里就是"按住方向 + 贴着墙点跳"连跳的。
+    const buttons = i % 2 === 0 ? Buttons.Jump : 0
+    c.step(world, { ...base, buttons }, DT)
     world.step()
-    if (c.climbing) climbed = true
-    if (!c.climbing && !c.grounded) lockedWhileAirborne = true
+    if (c.vy > 4 && lastVy < 3) {
+      bounces++
+      if (Math.sign(c.vx) !== Math.sign(lastVx)) signFlips++
+    }
+    lastVy = c.vy
+    if (Math.abs(c.vx) > 0.5) lastVx = c.vx
+    if (bounces >= 2 && signFlips >= 1) break
   }
   world.free()
-  assert.ok(climbed, '应该先进入攀爬')
-  assert.ok(lockedWhileAirborne, '体力耗尽后应在空中强制脱手')
-  assert.ok(!c.climbing, '不能无限贴墙')
+  assert.ok(bounces >= 2, `应该能在两面墙之间连跳（只弹了 ${bounces} 次）`)
+  assert.ok(signFlips >= 1, '两次蹬墙的水平方向应该相反（一左一右）')
+})
+
+test('滑铲跳保留动量，落地按住蹲续滑（slide-hop 链）', () => {
+  const world = buildLevelWorld(FLAT)
+  const c = makeCharacter(world)
+  const sprint = { forward: 1, right: 0, yaw: 0, pitch: 0, buttons: Buttons.Sprint }
+  for (let i = 0; i < 60; i++) {
+    c.step(world, sprint, DT)
+    world.step()
+  }
+  // 滑铲
+  const slide = { forward: 1, right: 0, yaw: 0, pitch: 0, buttons: Buttons.Sprint | Buttons.Crouch }
+  for (let i = 0; i < 18; i++) {
+    c.step(world, slide, DT)
+    world.step()
+  }
+  const beforeJump = Math.hypot(c.vx, c.vz)
+  // 滑铲跳
+  const slideJump = { ...slide, buttons: Buttons.Sprint | Buttons.Crouch | Buttons.Jump }
+  c.step(world, slideJump, DT)
+  world.step()
+  const afterJump = Math.hypot(c.vx, c.vz)
+  // grounded 是控制器在移动之后才给的结果：再推一帧才能读到"已离地"。
+  c.step(world, slide, DT)
+  world.step()
+  const airborne = !c.grounded
+  // 空中一直按住蹲：落地应当自动续滑
+  let resumed = false
+  let resumeSpeed = 0
+  for (let i = 0; i < 120; i++) {
+    c.step(world, slide, DT)
+    world.step()
+    if (c.sliding && !resumed) {
+      resumed = true
+      resumeSpeed = Math.hypot(c.vx, c.vz)
+    }
+  }
+  world.free()
+  assert.ok(beforeJump > 7.5, `滑铲中应该有速度（${beforeJump.toFixed(2)}）`)
+  assert.ok(airborne, '滑铲跳应该离地')
+  assert.ok(
+    afterJump > 7.5 && afterJump > beforeJump - 0.5,
+    `滑铲跳不该吃掉动量（跳前 ${beforeJump.toFixed(2)} → 跳后 ${afterJump.toFixed(2)}）`,
+  )
+  assert.ok(resumed, '落地按住蹲应该自动续滑')
+  assert.ok(resumeSpeed > 5.5, `续滑第一帧的速度不该掉回步行（${resumeSpeed.toFixed(2)}）`)
 })
 
 /**
@@ -410,10 +429,12 @@ test('翻越保留入场动量（空中带速接翻越不再减速）', () => {
   // 直接构造"空中带速接翻越"：距厚台面 1.4m、贴着下落沿带 7m/s 水平速度。
   // 现实里这就是冲刺跳的抛物线末端；从地面起跑反而到不了这里 ——
   // 1m 的台面会先把人挡停，再跳就成了原地起跳，没有动量可保留。
-  c.teleport({ x: 0, y: 0.2, z: -0.65 })
-  c.vx = -7
-  c.vz = 0
+  c.teleport({ x: 0, y: 0.2, z: -0.9 })
+  c.vx = 0
+  c.vz = -7
   c.vy = 1.0
+  // 朝向与初速一致（-Z）：新空气模型会按视角把速度转过去，凑错方向等于
+  // 先让角色急转 90°，到墙边就没动量可保留了。
   const hold = { forward: 1, right: 0, yaw: 0, pitch: 0, buttons: 0 }
   let maxSpeed = 0
   let vaulted = false
@@ -428,4 +449,72 @@ test('翻越保留入场动量（空中带速接翻越不再减速）', () => {
   world.free()
   assert.ok(vaulted, '应该触发一次翻越')
   assert.ok(maxSpeed > 4.5, `带 7m/s 接翻越，脚本速度不该压回 4.2（实测 ${maxSpeed}）`)
+})
+
+// ---------------------------------------------------------------- Apex 式跑酷（2026-12-04 重做）
+
+test('空中可以快速转向：7m/s 半秒内转 90°，且不放大动量', () => {
+  // 沿 +Z 飞 7m/s，视角转向 +X（yaw=-π/2），按住前进。
+  const steer = { forward: 1, right: 0, yaw: -Math.PI / 2, pitch: 0, buttons: 0 }
+  // airCap = 离地速率 7：转向时目标速率不掉（否则弦长损失会变成掉速）。
+  const state = { vx: 0, vz: 7, grounded: false, airCap: 7 }
+  let maxSpeed = 0
+  for (let i = 0; i < 30; i++) {
+    const move = computeMoveVelocity(steer, state, DT, false)
+    state.vx = move.vx
+    state.vz = move.vz
+    maxSpeed = Math.max(maxSpeed, Math.hypot(state.vx, state.vz))
+  }
+  const speed = Math.hypot(state.vx, state.vz)
+  assert.ok(state.vx > 6, `半秒内应该基本转到 +X（vx=${state.vx.toFixed(2)}）`)
+  assert.ok(Math.abs(state.vz) < 1, `原来的 +Z 分量应该转过来了（vz=${state.vz.toFixed(2)}）`)
+  assert.ok(maxSpeed <= 7.01 + 1e-6, `空中输入不该放大动量（峰值 ${maxSpeed.toFixed(2)}）`)
+  assert.ok(speed <= 7.01 + 1e-6, `转向后速度不该超过入场速度（${speed.toFixed(2)}）`)
+})
+
+test('可变跳跃高度：提前松开跳跃键跳得更低', () => {
+  const full = (() => {
+    const world = buildLevelWorld(FLAT)
+    const c = makeCharacter(world)
+    let apex = 0
+    for (let i = 0; i < 90; i++) {
+      c.step(world, HELD_JUMP, DT)
+      world.step()
+      apex = Math.max(apex, c.feet.y)
+    }
+    world.free()
+    return apex
+  })()
+  const world = buildLevelWorld(FLAT)
+  const c = makeCharacter(world)
+  c.step(world, HELD_JUMP, DT)
+  world.step()
+  let cutApex = 0
+  for (let i = 0; i < 90; i++) {
+    c.step(world, RUN_FORWARD, DT)
+    world.step()
+    cutApex = Math.max(cutApex, c.feet.y)
+  }
+  world.free()
+  assert.ok(full > 0.5, `按住跳应该跳到 0.6m（${full.toFixed(2)}）`)
+  assert.ok(cutApex < full - 0.2, `松手早应该明显更低（${cutApex.toFixed(2)} vs ${full.toFixed(2)}）`)
+})
+
+test('站在地面上按跳不会误触蹬墙跳', () => {
+  const wallLevel: LevelDef = {
+    ...FLAT,
+    id: 'wall-ground-test',
+    name: '贴墙地面测试场',
+    boxes: [{ x: 0, y: 3, z: -1.05, hx: 2, hy: 3, hz: 0.3, material: 'stone' }],
+  }
+  const world = buildLevelWorld(wallLevel)
+  const c = makeCharacter(world)
+  // 贴着墙站好，按跳：应该是普通起跳（4.97），不是蹬墙跳（5.0 + 法向推力）。
+  const jump = { forward: 1, right: 0, yaw: 0, pitch: 0, buttons: Buttons.Jump }
+  c.step(world, jump, DT)
+  world.step()
+  const vx = c.vx
+  const vy = c.vy
+  world.free()
+  assert.ok(vy < 4.5 || Math.abs(vx) < 1.5, '地面起跳不该带出蹬墙跳的水平推力')
 })

@@ -141,9 +141,18 @@ export const GROUND_ACCEL = 92
 export const GROUND_DECEL = 52
 export const STOP_DECEL = 30
 
-/** 空中控制：四分之一的权限，且只能把沿 wish 方向的速度补到 3.4 m/s。 */
-export const AIR_ACCEL_SCALE = 0.25
-export const AIR_SPEED_CAP = 3.4
+/**
+ * 空中控制（Apex 式）：恒定加速度把速度矢量“转向”愿望方向，
+ * 但**永不放大动量**——目标速率 = clamp(当前速率, AIR_MIN_SPEED, SPEED_SPRINT)。
+ *
+ * 旧模型只在沿 wish 方向“补”到 3.4，超速后完全靠一个固定角速度转向：
+ * 起始虽然软，但转起来又慢又钝（跳出去后半个身位里根本拉不回来）。
+ * 现在的模型是“以 55 m/s² 把速度琢到目标方向”：7m/s 急转 90° 约 0.25s，
+ * 既能蹬墙跳连跳，又不会因为瞎按方向键越飞越快。
+ */
+export const AIR_ACCEL = 55
+/** 空中至少可以把速度维持在/加速到步行速度（原地起跳也能空中微调）。 */
+export const AIR_MIN_SPEED = 3.4
 
 /** 终端下落速度。 */
 export const TERMINAL_SPEED = 55
@@ -160,9 +169,18 @@ export const SPRINT_START_DELAY = 0.05
 export const SPRINT_FADE_TIME = 0.34
 
 /** 跳跃的容错窗口：离地后仍可起跳 / 落地前预输入 / 两次跳跃间隔。 */
-export const COYOTE_TIME = 0.09
+export const COYOTE_TIME = 0.12
 export const JUMP_BUFFER = 0.13
 export const JUMP_COOLDOWN = 0.28
+/**
+ * 可变跳跃高度：上升段还没过顶点就松开跳跃键，垂直速度乘这个系数。
+ *
+ * 这是“跳得高不高由玩家决定”的基础：按住空格跳满 0.60m，点一下只抬
+ * 0.35m。没有它，翻窗/上箱子只能看固定的跳跃弧线，谈不上手感。
+ */
+export const JUMP_CUT_FACTOR = 0.55
+/** 低于这个上升速度就不切了：已经在顶点附近，切了只会讓落点变怪。 */
+export const JUMP_CUT_MIN_VY = 1.2
 
 /**
  * 滑铲：冲刺中按下蹲触发。
@@ -186,8 +204,17 @@ export const SLIDE_BRAKE = 0.55
 export const SLIDE_COOLDOWN = 0.42
 export const SLIDE_MIN_SPEED_TO_START = 5.4
 export const SLIDE_STEER = 3.4
-/** 滑铲取消（早松蹲）时补的一小口速度：给"站得起来"一点回报。 */
+/** 滑铲取消（早松蹲）时补的一小口速度：给“站得起来”一点回报。 */
 export const SLIDE_CANCEL_BOOST = 0.8
+/** 入场速度倍率：从冲刺 7.01 × 1.32 ≈ 9.25（再由 SLIDE_ENTRY_SPEED 封顶）。 */
+export const SLIDE_ENTRY_MULT = 1.32
+/**
+ * 滑铲跳：滑铲中按跳 → 带着滑行速度起跳（封顶 SLIDE_ENTRY_SPEED）。
+ * 这是整套身法的核心节奏：滑铲跳 → 落地续滑 → 再滑铲跳，速度维持在 8~9。
+ */
+export const SLIDE_JUMP_UP_MULT = 1.0
+/** 滑铲跳之后的滑铲冷却：比普通结束短得多，落地按住蹲就能续滑。 */
+export const SLIDE_HOP_COOLDOWN = 0.16
 
 // ---------------------------------------------------------------- 翻越
 
@@ -199,8 +226,10 @@ export const VAULT_MIN_HEIGHT = 0.5
 export const VAULT_MAX_HEIGHT = 1.3
 /** 从胸口向前的探测距离（米）。 */
 export const VAULT_REACH = 0.95
+/** 空中自动翻沿允许的最大上升速度：上升段交给普通跳跃，别被翻越截断。 */
+export const VAULT_AIR_MAX_VY = 1.3
 /** 翻越过程时长（秒）。 */
-export const VAULT_TIME = 0.34
+export const VAULT_TIME = 0.32
 /** 翻越时的水平推进速度（米/秒）。0.34s × 4.2 ≈ 1.4m，正好越过一个台面。 */
 export const VAULT_SPEED = 4.2
 /**
@@ -212,52 +241,41 @@ export const VAULT_SPEED = 4.2
  */
 export const VAULT_SPEED_MAX = 6.8
 
-// ---------------------------------------------------------------- 攀爬 / 蹬墙跳
+// ---------------------------------------------------------------- 蹬墙跳（Apex 式跑酷）
 
-/** 贴墙后的爬升速度（米/秒）。 */
-export const CLIMB_SPEED = 2.4
 /**
- * 一次攀爬的持续时间。
+ * 蹬墙跳：空中贴着墙按跳 → 沿墙面法线弹开，切向速度保留。
  *
- * 2.4 × 0.55 ≈ 1.3m：够完成"扒墙 → 蹬墙跳"，但爬不到 3m 高的房顶。
- * 之前 1.1s（2.6m）+ 顶部自动翻越，配合普通箱子就能直接上楼顶。
+ * 为什么不做"爬墙"：旧的抓墙 + 向上爬是一个慢速攀爬动作，玩家反馈
+ * "爬墙过度不自然"——它把跳向墙的动量全部吃掉，再把玩家钉在墙上一秒。
+ * Apex 的墙面玩法是**弹**而不是**爬**：一拳一下，速度不丢，节奏连贯。
  */
-export const CLIMB_TIME = 0.55
+export const WALL_JUMP_PUSH = 5.6
+export const WALL_JUMP_UP = 5.0
 /**
- * 连续贴墙总时长上限（不因重新抓墙清零，落地才恢复）。
+ * 蹬墙后的总速度上限（米/秒）。
  *
- * 旧实现每次抓墙都把 climbTime 清零，0.55s 到期后 0.4s 冷却又能再抓，
- * 玩家可以对着同一面墙无限“爬-掉-爬”。这条上限让长时间贴墙强制坠落。
+ * 滑铲跳 9.2 撞墙再蹬：切向 9.2 + 法向 5.6 的矢量合能到 10.8 —— 会给
+ * "一直贴墙刷速度"留下口子。9.6 比特冲刺快一档，够做出连跳，不破坏枪战平衡。
  */
-export const CLIMB_MAX_CONTACT = 1.15
-/** 体力耗尽后的再抓取冷却；比普通松手长得多。 */
-export const CLIMB_EXHAUST_COOLDOWN = 1.0
-/** 从胸口到墙面的探测距离。 */
-export const CLIMB_REACH = 0.62
+export const WALL_JUMP_MAX_SPEED = 9.6
+/** 连续蹬墙的冷却：允许两面墙之间连跳，但不允许对同一面墙原地无限蹬。 */
+export const WALL_JUMP_COOLDOWN = 0.22
 /**
- * 允许抓墙的最大上升速度（米/秒）。
+ * 蹬墙探测距离（米，在胶囊半径之外）。
  *
- * 旧窗口是 vy < 3.5：跳跃上升到一半也会被"粘"在墙上（vx=vz=vy 全部清零），
- * 玩家明明只是想跳向一面墙，却莫名急停在半空 —— 这是"跳跃卡卡的"的直接
- * 来源之一。抓墙只在接近顶点/下落段才成立（vy ≤ 1.2），上升段交给普通跳跃。
+ * 起跳瞬间机体可能已经离开墙面几个厘米（控制器推开的间隙），所以探测
+ * 要比 CLIMB_REACH 宽松一点；同时不能太远 —— 隔着一米也算"贴墙"就没有
+ * 空间感了。
  */
-export const CLIMB_GRAB_MAX_VY = 1.2
-/** 松手/蹬墙跳后的再抓取冷却。 */
-export const CLIMB_COOLDOWN = 0.4
-/** 贴墙时朝墙里按的速度（米/秒），避免爬升途中脱离墙面。 */
-export const CLIMB_STICK = 0.25
-/** 蹬墙跳：水平推力与向上速度。 */
-export const WALL_JUMP_PUSH = 5.4
-export const WALL_JUMP_UP = 4.7
+export const WALL_REACH = 0.45
 /**
- * 空中动量转向速率（弧度/秒）。
+ * 碰撞记录的有效时长（秒）。
  *
- * 空中速度超过补充上限（3.4）时，旧的 Quake 加法模型完全不改变方向 ——
- * 蹬墙跳的 5.4 m/s 出去就是一条直线，玩家往哪看都拐不回来，蹬墙跳
- * 在两面墙之间几乎不可能连跳。这条速率允许按输入方向以有限角速度把
- * 现有动量"转"过去：能拐弯，但依旧不能加速。
+ * 空中飞过墙角时那一下碰撞之后，0.12s 内仍允许蹬墙 —— 给"擦着墙按跳"
+ * 一个容错窗口，而不是要求那一帧完美贴着。
  */
-export const AIR_STEER_RATE = 5.0
+export const WALL_CONTACT_WINDOW = 0.12
 
 /** 最大生命值。两枪躯干或一枪头致死 —— 猎杀类的核心节奏。 */
 export const MAX_HEALTH = 150

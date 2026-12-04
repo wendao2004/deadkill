@@ -1564,6 +1564,20 @@ export class Game {
     character.vy = me.vy
     character.vz = me.vz
     character.grounded = (me.flags & StateFlags.Grounded) !== 0
+    // 姿态也要回滚到服务端那一步，否则重放是从"超前的自己"开始的：
+    // 滑铲计时/蹲姿胶囊高矮对不上，每次快照都会修一次，局内滑铲会一卡一卡。
+    let replaySeconds = 0
+    for (const entry of this.pending) replaySeconds += entry.input.dtMs / 1000
+    character.syncAuthoritativePose(
+      {
+        sliding: (me.flags & StateFlags.Sliding) !== 0,
+        crouching: (me.flags & StateFlags.Crouching) !== 0,
+        sprinting: (me.flags & StateFlags.Sprinting) !== 0,
+      },
+      replaySeconds,
+    )
+    // 重放整段未确认输入：按键边沿要先清空，否则这次起跳会被旧 latch 吃掉。
+    character.resetInputEdges()
     world.step()
 
     // 重放尚未被确认的输入。

@@ -12,9 +12,8 @@
 import type { Vec3 } from './math.ts'
 import { yawToForward, yawToRight } from './math.ts'
 import {
-  AIR_ACCEL_SCALE,
-  AIR_SPEED_CAP,
-  AIR_STEER_RATE,
+  AIR_ACCEL,
+  AIR_MIN_SPEED,
   BACK_SCALE,
   Buttons,
   GROUND_ACCEL,
@@ -47,6 +46,15 @@ export interface MoveState {
    * 之间插值。缺省 1，旧调用方行为不变。
    */
   sprintFade?: number
+  /**
+   * 本次离地时定格的水平速度上限（米/秒）。Character 在起跳/蹬墙跳时写入。
+   *
+   * 为什么必须固定：如果每帧拿"当前速率"当上限，转向时的弦长损失会被
+   * 当成新的上限 —— 7m/s 转 90° 会一路缩到 3.8，动量被吃掉。固定成
+   * 离地速率后，转向不掉速、但也不会超过离地速率（不放大动量）。
+   * 缺省时退化为 max(当前速率, AIR_MIN_SPEED)。
+   */
+  airCap?: number
 }
 
 export interface MoveResult {
@@ -131,41 +139,34 @@ export function computeMoveVelocity(
       vz += (dz / distance) * step
     }
   } else if (wishLen > 1e-4) {
-    // 空中只能"补"到 3.4 m/s，不能放大既有动量。滑铲/坠落带出去的速度
-    // 可以转向，但不会因为按方向键越飞越快。
-    const cap = AIR_SPEED_CAP * wishLen
-    const along = vx * wishX + vz * wishZ
-    const add = cap - along
-    if (add > 0) {
-      const accel = GROUND_ACCEL * AIR_ACCEL_SCALE * wishLen * dt
-      const gain = Math.min(accel, add)
-      vx += wishX * gain
-      vz += wishZ * gain
-    }
-    // 动量转向：速度已经超过补充上限时（蹲墙跳/滑铲跳/高处坠落），加法
-    // 模型只能锁死方向 —— 蹲墙跳的 5.4 m/s 出去就是一条直线，往哪看都
-    // 拐不回来。这里以有限角速度把速度矢量往愿望方向转：能拐弯，依然
-    // 不能加速（速度大小不变）。
+    // ---- 空中控制（Apex 式）----
+    //
+    // 目标速度 = 愿望方向 × max(离地定格速率, AIR_MIN_SPEED)。
+    // 用恒定加速度把速度矢量逼近这个目标：
+    //
+    // - 速率上限取"当前速率" → **永不放大动量**，滑铲跳 9.2 出去不会因为
+    //   按 W 变成 10.5，也就没有 bunny-hop 加速漏洞；
+    // - 但转向是按矢量做的，7m/s 急转 90° 只要约 0.25s，蹬墙跳两墙之间
+    //   连跳才成立。旧模型「超速后只能按固定角速度转」又慢又钝，转起来
+    //   像在水里划船。
+    //
+    // 目标速率有下限 AIR_MIN_SPEED：原地起跳也能在空中微调 3.4m/s，
+    // 否则起跳瞬间按方向键毫无反应，玩家会以为"空中不能动"。
     const speed = Math.hypot(vx, vz)
-    const alongNow = vx * wishX + vz * wishZ
-    if (speed > cap + 0.01 && alongNow < speed * 0.999) {
-      const dirx = vx / speed
-      const dirz = vz / speed
-      const dot = Math.max(-1, Math.min(1, dirx * wishX + dirz * wishZ))
-      const angle = Math.acos(dot)
-      if (angle > 1e-4) {
-        // blend = 本帧允许转的角度占剩余角度的比例；angle 很小时退化为直取。
-        const blend = Math.min(1, (AIR_STEER_RATE * dt) / angle)
-        let ndx = dirx + (wishX - dirx) * blend
-        let ndz = dirz + (wishZ - dirz) * blend
-        const len = Math.hypot(ndx, ndz)
-        if (len > 1e-6) {
-          ndx /= len
-          ndz /= len
-          vx = ndx * speed
-          vz = ndz * speed
-        }
-      }
+    const cap = Math.max(state.airCap ?? speed, AIR_MIN_SPEED)
+    const targetSpeed = cap * wishLen
+    const tx = wishX * targetSpeed
+    const tz = wishZ * targetSpeed
+    const dx = tx - vx
+    const dz = tz - vz
+    const distance = Math.hypot(dx, dz)
+    const step = AIR_ACCEL * dt
+    if (distance <= step) {
+      vx = tx
+      vz = tz
+    } else if (distance > 1e-9) {
+      vx += (dx / distance) * step
+      vz += (dz / distance) * step
     }
   }
 
