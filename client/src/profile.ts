@@ -110,3 +110,67 @@ export async function buyProfile(
     return { ok: false, error: '无法连接服务器' }
   }
 }
+
+/* ==========================================================================
+ * 仓库（塔科夫式）
+ * ========================================================================== */
+
+import type { GridContainer } from '@dk/shared'
+
+export interface StashView {
+  grid: GridContainer
+  prep: GridContainer
+}
+
+export interface StashPayload {
+  stash: StashView
+  coins: number
+}
+
+export async function fetchStash(): Promise<StashPayload | null> {
+  try {
+    const res = await fetch(apiUrl(`api/stash?profileId=${encodeURIComponent(getProfileId())}`), {
+      headers: { accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const body = (await res.json()) as { ok?: boolean; stash?: StashView; coins?: number }
+    if (!body.ok || !body.stash) return null
+    return { stash: body.stash, coins: Math.max(0, Math.floor(body.coins ?? 0)) }
+  } catch {
+    return null
+  }
+}
+
+export interface StashActionResult {
+  ok: boolean
+  stash?: StashView
+  coins?: number
+  error?: string
+  notice?: string
+}
+
+export async function postStashAction(action: Record<string, unknown>): Promise<StashActionResult> {
+  try {
+    const res = await fetch(apiUrl('api/stash'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ profileId: getProfileId(), action }),
+    })
+    const body = (await res.json()) as {
+      ok?: boolean
+      stash?: StashView
+      coins?: number
+      error?: string
+      notice?: string
+    }
+    return {
+      ok: body.ok === true,
+      stash: body.stash,
+      coins: body.coins,
+      error: body.error,
+      notice: body.notice,
+    }
+  } catch {
+    return { ok: false, error: '无法连接服务器' }
+  }
+}

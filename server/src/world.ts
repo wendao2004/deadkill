@@ -106,6 +106,8 @@ import {
   createLoadout,
   damageAt,
   heldAmmo,
+  slotWeaponId,
+  WEAPONS,
   heldWeapon,
   isKnife,
   KNIFE_HEAVY_ARC,
@@ -182,6 +184,25 @@ import {
   type WeaponBuild,
   type WeaponSpec,
   sanitizeBuild,
+  // ---- 背包 / 仓库（塔科夫式网格） ----
+  createRaidInventory,
+  tryAddItem,
+  moveItem,
+  splitItem,
+  dropItem,
+  findItemDeep,
+  itemDef,
+  itemDefByKey,
+  totalValue,
+  totalWeight,
+  encodeInventory,
+  decodeInventoryAction,
+  LOOT_ITEM_KEY,
+  type RaidInventory,
+  type ItemInstance,
+  type GridContainer,
+  type InventoryAction,
+  type InventoryPacket,
 } from '@dk/shared'
 import type { Collider, RigidBody, World as PhysicsWorld } from '@dimforge/rapier3d-compat'
 import { Capsule, ColliderDesc, Ray, RigidBodyDesc } from '@dimforge/rapier3d-compat'
@@ -411,8 +432,17 @@ interface PlayerState {
    * "搜打撤"的风险面，收益一直挂在身上，没撤出去就等于没搜过。
    */
   carriedValue: number
-  /** 背包：搜到的物品（同 id 合并计数）。现在只用于显示与结算，不占负重。 */
-  loot: LootItem[]
+  /**
+   * 背包：塔科夫式网格（口袋 4×1 + 背包 4×4）。
+   *
+   * 之前这里是 `LootItem[]`（四种枚举、同 id 合并计数），只能回答"我有几条
+   * 绷带"；改成网格之后才谈得上"这件 4×2 的枪塞不塞得下"。搜刮、丢弃、
+   * 撤离结算、死亡掉包全部以它为准，`loot` 那套枚举只作为 HUD 的只读视图
+   * 由 `lootView()` 现算，不再有第二份账。
+   */
+  inventory: RaidInventory
+  /** 上次发给本人的背包包字节（内容没变就不重发）。 */
+  lastInventory: Uint8Array | null
   /** 正在搜的点下标（按着交互且进度 > 0），-1 = 没在搜。 */
   searchSpotId: number
   /** 当前这轮搜索已累积的毫秒数。松手 / 走开立刻清零，不能"存着"。 */
@@ -523,6 +553,20 @@ export interface WorldOptions {
    * 只计算本局收入、不持久化。
    */
   onSettle?: (userId: string, earned: number) => number
+  /**
+   * 进局时取出"出击准备栏"里的东西（原样作为背包内容）。
+   *
+   * 返回的容器必须**已经从这个人的仓库里扣掉**（档案侧负责）：塔科夫的核心
+   * 风险就是"带出去的东西真的离手了"，如果撤离才扣，玩家可以带满仓库打
+   * 十局、一局都不撤也不亏。
+   *
+   * 之所以返回整个容器而不是物品数组：准备栏就是 4×4、背包也是 4×4，
+   * 原样搬过来能保住玩家自己摆的位次（谁把医疗包放左下角是有肌肉记忆的）；
+   * 拆成数组用 `addItem` 回填会在"排布刚好卡满"时偶发装不下。
+   */
+  onRaidStart?: (userId: string) => GridContainer | null
+  /** 撤离成功：把背包里的物品交给档案入库（仓库满时由档案侧决定折算金币）。 */
+  onExtract?: (userId: string, items: ItemInstance[]) => void
 }
 
 /**
@@ -537,7 +581,8 @@ export interface BodyCache {
   x: number
   z: number
   value: number
-  items: LootItem[]
+  /** 死者身上掉出来的真实物品实例（保留原 uid：同一世界内唯一）。 */
+  items: ItemInstance[]
   bounty: boolean
   expiresTick: number
   /** 死者自己的 playerId：携带赏金的人不能复活后捡回同一份赏金。 */
@@ -666,11 +711,23 @@ export class World {
   private bodyCaches: BodyCache[] = []
   /** 下一个尸体缓存 id；-1 是"没有"，所以从 -2 开始。 */
   private nextBodyId = -2
+  /**
+   * 背包物品发号：世界内唯一，跨局不重置。
+   *
+   * 从 100 万起而不是 1：档案（仓库/出击准备栏）用自己的发号器从 1 开始，
+   * 带进来的物品保留原 uid 才能保住玩家摆的位次；两个号段不重叠，背包里
+   * 就不会出现"两件不同东西同一个 uid"这种会把定位逻辑搞崩的情况。
+   */
+  private nextItemUid = 1_000_000
   /** 上一 tick 的比赛阶段，用来识别 over → hunt 的重开并清掉上一局的尸体。 */
   private lastMatchPhase = 'hunt'
   private pendingEvents: GameEvent[] = []
   private readonly onEmpty?: (id: string) => void
   private readonly onSettle?: (userId: string, earned: number) => number
+  /** 进局时取出出击准备栏（档案侧已扣）。 */
+  private readonly onRaidStart?: (userId: string) => GridContainer | null
+  /** 撤离时把背包物品交给档案入库。 */
+  private readonly onExtract?: (userId: string, items: ItemInstance[]) => void
   /** 本局终局结算只跑一次。 */
   private matchSettled = false
   /** 已经报过错的阶段：同一处每 tick 刷屏会把日志和性能一起拖死。 */
@@ -722,6 +779,8 @@ export class World {
     this.trapSprung = (this.level.traps ?? []).map(() => false)
     this.onEmpty = options.onEmpty
     this.onSettle = options.onSettle
+    this.onRaidStart = options.onRaidStart
+    this.onExtract = options.onExtract
     this.timeBand = options.timeBand ?? null
     this.physics = createLevelWorld(this.level)
     // 油灯灯头：2.35m 高的实心小球。它高于角色胶囊，不会挡路，但会挡子弹。
@@ -1775,7 +1834,9 @@ export class World {
       inputBudgetTick: 0,
       shotCounter: 0,
       carriedValue: 0,
-      loot: STARTING_BANDAGES > 0 ? [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }] : [],
+      // 出生背包 = 空背包 + 出生绷带（重生/换局也走 newInventory）。
+      inventory: this.newInventory(),
+      lastInventory: null,
       searchSpotId: -1,
       searchMs: 0,
       searchAnchor: null,
@@ -1810,6 +1871,15 @@ export class World {
       settled: false,
       killRewarded: false,
     }
+    // 进局带货：出击准备栏里的东西已经在档案侧扣掉，这里原样搬进背包。
+    // 搬进来的是 4×4 的完整容器（不是物品数组），玩家自己摆的位次得以保留。
+    const prep = this.onRaidStart?.(player.profileId) ?? null
+    if (prep) {
+      player.inventory = {
+        pockets: player.inventory.pockets,
+        backpack: { ...prep, cols: player.inventory.backpack.cols, rows: player.inventory.backpack.rows },
+      }
+    }
     this.players.set(player.id, player)
     this.byCollider.set(player.character.collider.handle, player)
     // 先让新角色的碰撞体进入物理世界，否则它第一 tick 会被射线/角色控制器忽略。
@@ -1819,6 +1889,8 @@ export class World {
     // 直接就是共享出生点，不会先落随机点再被快照纠正。
     if (partyId) this.assignTeam(player)
     this.broadcastNames()
+    // 客户端要在 HUD/背包面板第一次打开前就拿到内容，不能等它自己请求。
+    this.publishInventory(player)
     // assignTeam 可能已经把角色 teleport 到队伍锚点；Welcome 必须发最终位置。
     return { id: player.id, spawn: { ...player.character.feet }, resumed: false }
   }
@@ -1938,9 +2010,7 @@ export class World {
     if (!player.extrasApplied) {
       player.extrasApplied = true
       if ((extras & 1) !== 0) {
-        const owned = player.loot.find((item) => item.id === LOOT_ITEM.Bandage)
-        if (owned) owned.count = Math.min(255, owned.count + 2)
-        else player.loot.push({ id: LOOT_ITEM.Bandage, count: 2 })
+        this.giveItem(player, 'medkit_small', 2)
         this.sendText(player, '随身补给：绷带 +2')
       }
       if ((extras & 2) !== 0) {
@@ -2498,8 +2568,11 @@ export class World {
       this.escapeCredited = false
       for (const player of this.players.values()) {
         player.carriedValue = 0
-        player.loot = STARTING_BANDAGES > 0 ? [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }] : []
+        // 新一局 = 新的一条命：背包清空，只补出生绷带（旧背包已经在上一次
+        // 死亡时掉在尸体里了，不能跨局继承）。
+        player.inventory = this.newInventory()
         player.lastLoot = null
+        player.lastInventory = null
         this.abortSearch(player)
         this.abortHeal(player)
         // 新一局必须是干净的开局：满血、满弹、拿回出生绷带、活人/死人都回到出生点。
@@ -2594,8 +2667,9 @@ export class World {
     player.alive = false
     player.downed = false
     player.respawnTick = Number.MAX_SAFE_INTEGER
+    // 撤离 = 把背包里的东西真正交给档案（塔科夫式：带出去才归你）。
+    this.depositInventory(player)
     player.carriedValue = 0
-    player.loot = []
     player.queue.length = 0
     player.extractIndex = -1
     // 离场的人不该继续挡子弹/挡路；5 秒后 removePlayer 会连控制器一起删。
@@ -2647,7 +2721,8 @@ export class World {
         reason,
       })
       player.carriedValue = 0
-      player.loot = []
+      player.inventory = createRaidInventory()
+      player.lastInventory = null
     }
   }
 
@@ -2882,27 +2957,25 @@ export class World {
     const gains: string[] = [`$${roll.cash}`]
 
     for (const item of roll.items) {
-      // 物品立刻生效，不做背包操作：现在还不需要"从背包里拿绷带包扎"这层延迟，
-      // 多一层只会让"搜到东西"这件事在体感上变钝。
-      if (item.id === LOOT_ITEM.Bandage) {
-        // 绷带只进背包，不再顺手把血补上。
-        //
-        // 立刻回血会让"打药"这个动作永远不可能存在：搜到东西的瞬间血就满了，
-        // 谁还会站在原地按住 F 一秒八？现在绷带是**要在交战间隙主动用的资源**，
-        // 用完就少一条，所以"什么时候扎"才是一个决策。
-      } else if (item.id === LOOT_ITEM.Ammo) {
-        // 弹药进备弹池，而不是凭空塞满弹匣：换弹仍然要花时间。
+      // 弹药仍然直接进备弹池：换弹本来就要花时间，"捡到子弹还得先装进弹匣"
+      // 只会让交火中断两次。其余战利品一律进背包网格 —— 这就是塔科夫的核心
+      // 取舍：值钱的东西占格，占满了就得决定丢什么。
+      if (item.id === LOOT_ITEM.Ammo) {
         addReserve(player.loadout, Math.max(1, heldWeapon(player.loadout).magazine))
-      } else if (item.id === LOOT_ITEM.Liquor) {
-        // 没有体力系统，所以烈酒只按价值算（+30 一瓶）。
-        cash += 30 * item.count
-      } else if (item.id === LOOT_ITEM.Watch) {
-        cash += 90 * item.count
+        gains.push(`${LOOT_ITEM_NAME[item.id]} ×${item.count}`)
+        continue
       }
-      const owned = player.loot.find((entry) => entry.id === item.id)
-      if (owned) owned.count = Math.min(255, owned.count + item.count)
-      else player.loot.push({ id: item.id, count: item.count })
-      gains.push(`${LOOT_ITEM_NAME[item.id]} ×${item.count}`)
+      const key = LOOT_ITEM_KEY[item.id]
+      const def = key ? itemDefByKey(key) : null
+      const added = key ? this.giveItem(player, key, item.count) : 0
+      if (added > 0) gains.push(`${LOOT_ITEM_NAME[item.id]} ×${added}`)
+      const lost = item.count - added
+      if (lost > 0 && def) {
+        // 背包满：装不下的部分折算现金，而不是让玩家白搜一趟。
+        // （塔科夫里是"只能就地丢"，但那需要一个地面物品系统；这里先给出口。）
+        cash += def.value * lost
+        this.sendText(player, `背包已满 · ${LOOT_ITEM_NAME[item.id]} ×${lost} 折算 $${def.value * lost}`)
+      }
     }
 
     player.carriedValue += cash
@@ -2934,13 +3007,19 @@ export class World {
     }
     this.bodyCaches.splice(index, 1)
     player.carriedValue = Math.min(0xffff, player.carriedValue + cache.value)
+    const gains: string[] = []
+    let overflowValue = 0
     for (const item of cache.items) {
-      const owned = player.loot.find((entry) => entry.id === item.id)
-      if (owned) owned.count = Math.min(255, owned.count + item.count)
-      else player.loot.push({ id: item.id, count: item.count })
+      const def = itemDef(item.def)
+      if (def && this.giveItemInstance(player, item)) {
+        gains.push(`${def.name} ×${item.count}`)
+      } else if (def) {
+        // 背包塞不下：这件按价值折算，避免"搜了尸体但东西凭空消失"。
+        overflowValue += def.value * item.count
+        this.sendText(player, `背包已满 · ${def.name} 折算 $${def.value * item.count}`)
+      }
     }
-
-    const gains = cache.items.map((item) => `${LOOT_ITEM_NAME[item.id]} ×${item.count}`)
+    player.carriedValue = Math.min(0xffff, player.carriedValue + overflowValue)
     this.sendText(player, `尸体搜刮 $${cache.value}${gains.length ? ' · ' + gains.join('、') : ''}`)
 
     if (cache.bounty && this.match.state.phase !== 'over') {
@@ -2975,17 +3054,247 @@ export class World {
     return HEAL_MS * actionScale(player.traits)
   }
 
-  /** 背包里某件物品还有几个。没有就是 0 —— 调用方不用先判 undefined。 */
-  private itemCount(player: PlayerState, id: number): number {
-    return player.loot.find((entry) => entry.id === id)?.count ?? 0
+  /**
+   * 出生背包：空背包 + 出生绷带。
+   *
+   * 重生/换局都走它 —— 上一次的背包已经随着死亡掉在尸体上了，不能跨命继承。
+   */
+  private newInventory(): RaidInventory {
+    let inv = createRaidInventory()
+    const def = itemDefByKey('medkit_small')
+    if (!def || STARTING_BANDAGES <= 0) return inv
+    for (let i = 0; i < STARTING_BANDAGES; i++) {
+      const next = tryAddItem(inv, { uid: this.nextItemUid++, def: def.id, count: 1 })
+      if (!next) break
+      inv = next
+    }
+    return inv
   }
 
-  /** 扣掉一件物品，扣到 0 就从背包里删掉（结算列表不该出现 ×0）。 */
-  private consumeItem(player: PlayerState, id: number, count: number): void {
-    const entry = player.loot.find((item) => item.id === id)
-    if (!entry) return
-    entry.count -= count
-    if (entry.count <= 0) player.loot = player.loot.filter((item) => item !== entry)
+  /**
+   * 往背包里塞 `count` 件（按堆叠上限分块）。
+   *
+   * 返回**实际放进去**的数量：背包满时只放一部分，调用方据此把剩下的折算
+   * 现金。分块而不是整堆塞：30 发上限的弹药来 100 发时，`addItem` 一次只
+   * 能吃 30，不分块会直接判"放不下"。
+   */
+  private giveItem(player: Player, key: string, count: number): number {
+    const def = itemDefByKey(key)
+    if (!def) return 0
+    let left = count
+    let inv = player.inventory
+    while (left > 0) {
+      const chunk = Math.min(left, def.stack)
+      const next = tryAddItem(inv, { uid: this.nextItemUid++, def: def.id, count: chunk })
+      if (!next) break
+      inv = next
+      left -= chunk
+    }
+    const added = count - left
+    if (added > 0) {
+      player.inventory = inv
+      this.publishInventory(player)
+    }
+    return added
+  }
+
+  /** 塞一件已有实例（尸体缓存里的真实物品）。 */
+  private giveItemInstance(player: Player, item: ItemInstance): boolean {
+    const next = tryAddItem(player.inventory, item)
+    if (!next) return false
+    player.inventory = next
+    this.publishInventory(player)
+    return true
+  }
+
+  /** 背包物品 → 旧 LOOT_ITEM 枚举视图（HUD 的战利品列表用它，最多 4 类）。 */
+  private lootView(player: Player): LootItem[] {
+    const totals = new Map<number, number>()
+    for (const container of [player.inventory.backpack, player.inventory.pockets]) {
+      for (const placed of container.items) {
+        const key = itemDef(placed.item.def)?.key
+        if (!key) continue
+        const id = LOOT_ITEM_BY_KEY.get(key)
+        if (id === undefined) continue
+        totals.set(id, (totals.get(id) ?? 0) + placed.item.count)
+      }
+    }
+    return [...totals.entries()]
+      .map(([id, count]) => ({ id, count }))
+      .sort((a, b) => a.id - b.id)
+  }
+
+  /** 组装发给本人的背包包。 */
+  private inventoryPacket(player: Player): InventoryPacket {
+    const weight = totalWeight(player.inventory.backpack) + totalWeight(player.inventory.pockets)
+    const value = totalValue(player.inventory.backpack) + totalValue(player.inventory.pockets)
+    return {
+      backpack: player.inventory.backpack,
+      pockets: player.inventory.pockets,
+      weight: Math.round(weight * 100) / 100,
+      value,
+      equipment: {
+        primary: player.loadout.primarySpec.name,
+        primaryAmmo: heldAmmo(player.loadout),
+        primaryReserve: player.loadout.reserveBySlot[0] ?? 0,
+        secondary: WEAPONS[slotWeaponId(player.loadout, 1)]!.name,
+        melee: WEAPONS[slotWeaponId(player.loadout, 2)]!.name,
+      },
+    }
+  }
+
+  /** 发背包全量；内容没变就不发（拖拽很频繁，但"没变化"更多）。 */
+  private publishInventory(player: Player): void {
+    try {
+      const buffer = encodeInventory(this.inventoryPacket(player))
+      const bytes = new Uint8Array(buffer)
+      const last = player.lastInventory
+      if (last !== null && last.length === bytes.length && last.every((b, i) => b === bytes[i])) return
+      player.lastInventory = bytes
+      this.send(player, buffer)
+    } catch (error) {
+      console.warn('[world] 背包包发送失败', error)
+    }
+  }
+
+  /**
+   * 客户端背包操作（服务端权威）。
+   *
+   * 只认 uid 与目标坐标，物品定义/数量永远以服务端这份为准 —— 客户端传
+   * `def` 就等于把复制漏洞写进协议。失败回一条文本，不改任何状态。
+   */
+  applyInventoryAction(playerId: number, action: InventoryAction): void {
+    const player = this.players.get(playerId)
+    if (!player || player.extracted) return
+    switch (action.op) {
+      case 'move': {
+        const result = moveItem(player.inventory, {
+          uid: action.uid,
+          to: action.to,
+          x: action.x,
+          y: action.y,
+          rotated: action.rotated,
+        })
+        if (!result.ok) {
+          this.sendText(player, `无法移动 · ${result.error}`)
+          return
+        }
+        player.inventory = result.inventory
+        break
+      }
+      case 'split': {
+        const result = splitItem(player.inventory, action.uid, action.count, () => this.nextItemUid++)
+        if (!result.ok) {
+          this.sendText(player, `无法拆分 · ${result.error}`)
+          return
+        }
+        player.inventory = result.inventory
+        break
+      }
+      case 'drop': {
+        const result = dropItem(player.inventory, action.uid)
+        if (!result.ok) return
+        player.inventory = result.inventory
+        const def = result.item ? itemDef(result.item.def) : null
+        if (def) this.sendText(player, `丢弃 ${def.name} ×${result.item!.count}`)
+        break
+      }
+      case 'use': {
+        // 医疗品不在背包里瞬发：现场的"按住 F 包扎"是四秒读条、要站着不动，
+        // 背包里点一下就能回满会把那条设计直接作废。这里只给提示。
+        this.sendText(player, '不能直接使用 · 包扎请按住 F')
+        return
+      }
+      default:
+        return
+    }
+    this.publishInventory(player)
+  }
+
+  /** 撤离：背包清空，物品交给档案入库。 */
+  private depositInventory(player: Player): void {
+    const items = [...player.inventory.backpack.items, ...player.inventory.pockets.items].map((placed) => placed.item)
+    player.inventory = createRaidInventory()
+    player.lastInventory = null
+    if (items.length > 0) this.onExtract?.(player.profileId, items)
+  }
+
+  /**
+   * 背包里某件物品还有几个（按旧 LOOT_ITEM 枚举查）。
+   *
+   * HUD 的"绷带 ×N"与包扎按钮仍然按枚举取值，但账本只有背包这一份：
+   * 同一件东西在背包里可能拆成好几堆（玩家手动拆过），所以要全部加起来。
+   */
+  private itemCount(player: Player, id: number): number {
+    const key = LOOT_ITEM_KEY[id]
+    if (!key) return 0
+    const def = itemDefByKey(key)
+    if (!def) return 0
+    let total = 0
+    for (const container of [player.inventory.backpack, player.inventory.pockets]) {
+      const found = this.countDeep(container, def.id)
+      total += found
+    }
+    return total
+  }
+
+  /** 递归统计某 def 的总数（子容器里的也算）。 */
+  private countDeep(container: { items: { item: ItemInstance }[] }, defId: number): number {
+    let total = 0
+    for (const placed of container.items) {
+      if (placed.item.def === defId) total += placed.item.count
+      if (placed.item.inside) total += this.countDeep(placed.item.inside, defId)
+    }
+    return total
+  }
+
+  /**
+   * 扣掉一件物品（按旧 LOOT_ITEM 枚举）。
+   *
+   * 先扣小堆再扣大堆：拆过的弹药会变成 10+20 两堆，从小的开始扣能让背包
+   * 更早腾出格子。扣到 0 的条目整件移走（结算列表不该出现 ×0）。
+   */
+  private consumeItem(player: Player, id: number, count: number): void {
+    const key = LOOT_ITEM_KEY[id]
+    const def = key ? itemDefByKey(key) : null
+    if (!def) return
+    let left = count
+    // 反复"找最小的一堆 → 扣它"，直到扣够或没有为止。
+    for (let guard = 0; guard < 64 && left > 0; guard++) {
+      const target = this.smallestStack(player, def.id)
+      if (!target) break
+      const take = Math.min(left, target.item.count)
+      const nextCount = target.item.count - take
+      left -= take
+      player.inventory = this.mapInventory(player.inventory, (container) => ({
+        ...container,
+        items:
+          nextCount > 0
+            ? container.items.map((entry) => (entry.item.uid === target.item.uid ? { ...entry, item: { ...entry.item, count: nextCount } } : entry))
+            : container.items.filter((entry) => entry.item.uid !== target.item.uid),
+      }))
+    }
+    this.publishInventory(player)
+  }
+
+  /** 背包里该 def 数量最少的一堆（先背包后口袋）。 */
+  private smallestStack(player: PlayerState, defId: number): { item: ItemInstance } | null {
+    let best: { item: ItemInstance } | null = null
+    for (const container of [player.inventory.backpack, player.inventory.pockets]) {
+      for (const placed of container.items) {
+        if (placed.item.def !== defId) continue
+        if (!best || placed.item.count < best.item.count) best = placed
+      }
+    }
+    return best
+  }
+
+  /** 对两个容器同时做一次不可变更新。 */
+  private mapInventory(
+    inv: RaidInventory,
+    fn: (container: RaidInventory['backpack']) => RaidInventory['backpack'],
+  ): RaidInventory {
+    return { backpack: fn(inv.backpack), pockets: fn(inv.pockets) }
   }
 
   /**
@@ -3053,7 +3362,7 @@ export class World {
         searchPct: Math.min(100, Math.floor((player.searchMs / this.searchNeed(player)) * 100)),
         searchSpotId: player.searchSpotId,
         nearSpotId: player.nearSpotId,
-        items: player.loot,
+        items: this.lootView(player),
         bandages: this.itemCount(player, LOOT_ITEM.Bandage),
         healPct: Math.min(100, Math.floor((player.healMs / this.healNeed(player)) * 100)),
         contract: player.contract,
@@ -3481,7 +3790,8 @@ export class World {
   private kill(victim: Player, killerId: number, headshot: boolean): void {
     const feet = victim.character.feet
     const carried = victim.carriedValue
-    const loot = victim.loot.map((item) => ({ id: item.id, count: item.count }))
+    // 死亡掉包：背包里的真实物品全部撒在尸体上（保留 uid，同世界唯一）。
+    const loot = [...victim.inventory.backpack.items, ...victim.inventory.pockets.items].map((placed) => placed.item)
     const hadBounty = this.match.state.bountyCarrier === victim.id
     victim.health = 0
     victim.alive = false
@@ -3517,7 +3827,8 @@ export class World {
       })
     }
     victim.carriedValue = 0
-    victim.loot = []
+    victim.inventory = createRaidInventory()
+    victim.lastInventory = null
     this.abortSearch(victim)
     this.abortHeal(victim)
     // 尸体不再挡子弹：否则队友对着尸体开火会被"看不见的墙"吃掉一发。
@@ -4137,3 +4448,8 @@ function sampleStats(list: number[]): Record<string, number> {
     over30: list.filter((v) => v > 30).length,
   }
 }
+
+/** 旧 LOOT_ITEM 枚举的反查表：物品 key → HUD 用的枚举 id。 */
+const LOOT_ITEM_BY_KEY = new Map<string, number>(
+  Object.entries(LOOT_ITEM_KEY).map(([id, key]) => [key, Number(id)]),
+)

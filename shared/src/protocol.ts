@@ -27,6 +27,7 @@ import {
   type WeaponSlotKey,
 } from './weapon-build.ts'
 import { MAX_INPUTS_PER_PACKET, PROTOCOL_VERSION } from './constants.ts'
+import type { GridContainer } from './items.ts'
 
 // ---------------------------------------------------------------- 消息类型
 
@@ -101,6 +102,26 @@ export const Msg = {
    * “服务端把未拥有天赋/配件洗掉”这件事对客户端可见。
    */
   Profile: 14,
+  /**
+   * S→C 背包全量（只发给本人）。
+   *
+   * 负载是 `u8 kind + u16le 字节长 + UTF-8 JSON`。背包是**低频交互**（玩家
+   * 开 Tab、拖一件东西才变一次），不必像快照那样为每个字节较劲；而逐字段
+   * 二进制编解码要写几百行易错代码（容器嵌套、可选字段、变长数组），
+   * JSON 让"两端同一份结构"这件事没有第二种解释。
+   *
+   * 长度前缀仍然必要：WebSocket 的 message 边界确实自带分帧，但服务端
+   * 也会把这些包和其他消息拼在同一条 TCP 流里做测试/回放，靠首字节 + 长度
+   * 才能在不依赖分帧的地方解析。
+   */
+  Inventory: 15,
+  /**
+   * C→S 背包操作：移动 / 旋转 / 拆分 / 丢弃 / 使用。
+   *
+   * 与输入包分开：背包操作是离散事务（要么整件搬过去、要么原样不动），
+   * 混进每帧可重发的输入会让"拖到一半松手"变成一串中间态。
+   */
+  InventoryAction: 16,
 } as const
 
 export const EventKind = {
@@ -1514,3 +1535,147 @@ export function decodeNames(buffer: ArrayBuffer): NameEntry[] {
   return out
 }
 
+
+// ---------------------------------------------------------------- 背包（局内）
+
+/**
+ * 装备槽只读视图。
+ *
+ * 武器仍然走三槽 `LoadoutState`（切枪/弹匣/后坐力是一整套独立状态机），
+ * 这里只是把玩家需要的"我现在拿的什么枪、还剩多少弹"抄一份给背包界面，
+ * 让 Tab 面板能一屏说完"我身上有什么"。
+ */
+export interface InventoryEquipmentView {
+  primary: string
+  primaryAmmo: number
+  primaryReserve: number
+  secondary: string
+  melee: string
+}
+
+export interface InventoryPacket {
+  backpack: GridContainer
+  pockets: GridContainer
+  /** 总重量（kg，含子容器）。 */
+  weight: number
+  /** 总身价（美元），撤离结算的参考值。 */
+  value: number
+  equipment: InventoryEquipmentView
+}
+
+/**
+ * 背包操作。
+ *
+ * 坐标系跟容器定义一致：`(x, y)` 是左上角格，`rotated` 交换宽高。
+ * 服务端只信 uid 与坐标，物品本身（def/count）永远以服务端那份为准 ——
+ * 客户端传 def 就等于把复制漏洞写在协议里。
+ */
+export type InventoryAction =
+  | { op: 'move'; uid: number; to: 'backpack' | 'pockets'; x: number; y: number; rotated: boolean }
+  | { op: 'split'; uid: number; count: number }
+  | { op: 'drop'; uid: number }
+  | { op: 'use'; uid: number }
+
+/**
+ * JSON 负载上限（字节）。
+ *
+ * 200 格仓库塞满 1×1 物品也就 ~20KB；64KB 留足余量，同时挡住"发一个 8MB
+ * 的 JSON 让解析器吃满 CPU"这种最廉价的攻击。
+ */
+const JSON_PAYLOAD_MAX = 60_000
+
+const JSON_ENCODER = new TextEncoder()
+const JSON_DECODER = new TextDecoder()
+
+/** 通用：`u8 kind + u16le len + utf8 json`。 */
+export function encodeJsonPacket(kind: number, payload: unknown): ArrayBuffer {
+  const bytes = JSON_ENCODER.encode(JSON.stringify(payload))
+  if (bytes.length > JSON_PAYLOAD_MAX) throw new Error('包体过大')
+  const buffer = new ArrayBuffer(3 + bytes.length)
+  const view = new DataView(buffer)
+  view.setUint8(0, kind)
+  view.setUint16(1, bytes.length, true)
+  new Uint8Array(buffer, 3).set(bytes)
+  return buffer
+}
+
+export function decodeJsonPayload(buffer: ArrayBuffer, kind: number): unknown {
+  const view = new DataView(buffer)
+  if (view.byteLength < 3) throw new Error('包长度不足')
+  if (view.getUint8(0) !== kind) throw new Error('包类型不符')
+  const len = view.getUint16(1, true)
+  if (len > JSON_PAYLOAD_MAX || 3 + len !== view.byteLength) throw new Error('包长度不符')
+  if (len === 0) return null
+  return JSON.parse(JSON_DECODER.decode(new Uint8Array(buffer, 3, len)))
+}
+
+export function encodeInventory(packet: InventoryPacket): ArrayBuffer {
+  return encodeJsonPacket(Msg.Inventory, packet)
+}
+
+export function decodeInventory(buffer: ArrayBuffer): InventoryPacket {
+  const raw = decodeJsonPayload(buffer, Msg.Inventory) as Partial<InventoryPacket> | null
+  if (!raw || typeof raw !== 'object') throw new Error('背包包为空')
+  const equipment = (raw.equipment ?? {}) as Partial<InventoryEquipmentView>
+  return {
+    backpack: (raw.backpack ?? { cols: 0, rows: 0, items: [] }) as GridContainer,
+    pockets: (raw.pockets ?? { cols: 0, rows: 0, items: [] }) as GridContainer,
+    weight: Number(raw.weight) || 0,
+    value: Number(raw.value) || 0,
+    equipment: {
+      primary: typeof equipment.primary === 'string' ? equipment.primary : '',
+      primaryAmmo: Number(equipment.primaryAmmo) || 0,
+      primaryReserve: Number(equipment.primaryReserve) || 0,
+      secondary: typeof equipment.secondary === 'string' ? equipment.secondary : '',
+      melee: typeof equipment.melee === 'string' ? equipment.melee : '',
+    },
+  }
+}
+
+export function encodeInventoryAction(action: InventoryAction): ArrayBuffer {
+  return encodeJsonPacket(Msg.InventoryAction, action)
+}
+
+/**
+ * 解码客户端操作。
+ *
+ * 这里必须**白名单式**校验：JSON 是客户端完全可控的，`op` 只允许这四种，
+ * uid 必须是正整数，坐标必须是有界整数。放松一格，服务端后面就会拿着
+ * `NaN` 去查容器、或者拿一个巨大的 x 去算占格。
+ */
+export function decodeInventoryAction(buffer: ArrayBuffer): InventoryAction {
+  const raw = decodeJsonPayload(buffer, Msg.InventoryAction) as Record<string, unknown> | null
+  if (!raw || typeof raw !== 'object') throw new Error('操作包为空')
+  const uid = toPositiveInt(raw.uid)
+  if (uid === null) throw new Error('uid 非法')
+  const op = raw.op
+  if (op === 'move') {
+    const to = raw.to === 'pockets' ? 'pockets' : raw.to === 'backpack' ? 'backpack' : null
+    if (!to) throw new Error('目标容器非法')
+    const x = toGridCoord(raw.x)
+    const y = toGridCoord(raw.y)
+    if (x === null || y === null) throw new Error('坐标非法')
+    return { op: 'move', uid, to, x, y, rotated: raw.rotated === true }
+  }
+  if (op === 'split') {
+    const count = toPositiveInt(raw.count)
+    if (count === null) throw new Error('数量非法')
+    return { op: 'split', uid, count }
+  }
+  if (op === 'drop') return { op: 'drop', uid }
+  if (op === 'use') return { op: 'use', uid }
+  throw new Error('未知背包操作')
+}
+
+function toPositiveInt(value: unknown): number | null {
+  const n = Number(value)
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0 || n > 0x7fffffff) return null
+  return n
+}
+
+/** 网格坐标：0..255 的整数（容器最大 20 行）。 */
+function toGridCoord(value: unknown): number | null {
+  const n = Number(value)
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 255) return null
+  return n
+}

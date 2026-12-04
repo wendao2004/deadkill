@@ -23,6 +23,8 @@ import {
   isTimeBand,
   type LevelDef,
   type MatchTimeBand,
+  type GridContainer,
+  type ItemInstance,
 } from '@dk/shared'
 
 import { World } from './world.ts'
@@ -73,6 +75,10 @@ export interface RoomSummary {
 
 export interface WorldRegistryOptions {
   onSettle?: (userId: string, earned: number) => number
+  /** 进局带货：取出出击准备栏（档案侧已扣）。 */
+  onRaidStart?: (userId: string) => GridContainer | null
+  /** 撤离入库：把背包物品交给档案。 */
+  onExtract?: (userId: string, items: ItemInstance[]) => void
   /** 同时存在的活跃世界上限。512MB 容器按每房 8–20MB 估算，默认 2。 */
   maxActiveWorlds?: number
   /** RSS 水位（MB）；超过后拒绝新建世界。默认 380（给容器留 132MB 余量）。 */
@@ -96,6 +102,8 @@ export class WorldRegistry {
   private readonly registeredAt = new Map<string, number>()
   private readonly defaultLevelId: string
   private readonly onSettle?: (userId: string, earned: number) => number
+  private readonly onRaidStart?: (userId: string) => GridContainer | null
+  private readonly onExtract?: (userId: string, items: ItemInstance[]) => void
   private readonly maxActiveWorlds: number
   private readonly rssLimitMb: number
   private readonly rss: () => number
@@ -112,6 +120,8 @@ export class WorldRegistry {
   ) {
     this.defaultLevelId = resolveLevelId(defaultLevelId).levelId
     this.onSettle = options.onSettle
+    this.onRaidStart = options.onRaidStart
+    this.onExtract = options.onExtract
     this.maxActiveWorlds = Math.max(1, options.maxActiveWorlds ?? 2)
     this.rssLimitMb = Math.max(64, options.rssLimitMb ?? 380)
     this.rss = options.rss ?? (() => process.memoryUsage().rss)
@@ -286,6 +296,8 @@ export class WorldRegistry {
         timeBand: this.timeBandOf(matchId),
         onEmpty: (id) => this.scheduleSweep(id),
         onSettle: this.onSettle,
+        onRaidStart: this.onRaidStart,
+        onExtract: this.onExtract,
       })
       this.worlds.set(matchId, world)
     }

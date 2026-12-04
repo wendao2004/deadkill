@@ -797,6 +797,13 @@ function resize(): void {
 
 window.addEventListener('resize', resize)
 
+// Tab：局内背包。打开时游戏继续跑 —— 搜包被偷袭就是这套系统的代价。
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Tab' || event.repeat || !inGame) return
+  event.preventDefault()
+  game?.toggleInventory()
+})
+
 // M：猎场地图。只在局内生效；地图打开时游戏继续跑，玩家仍然暴露在危险里。
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || !inGame) return
@@ -808,6 +815,11 @@ window.addEventListener('keydown', (event) => {
   if (event.code !== 'Escape' || event.repeat || !inGame) return
   // 结算卡自己处理 Esc（返回大厅），不要叠一个暂停层在它下面。
   if (document.querySelector('.dkov-settle.on') !== null) return
+  // 背包打开时 Esc 先关背包：否则一次按键同时关背包、弹暂停层，很突兀。
+  if (game?.inventoryVisible) {
+    game.toggleInventory()
+    return
+  }
   if (pause?.visible) {
     pause.hide()
     // Esc 也是真实按键手势。关掉暂停层就顺手把鼠标锁回来，否则玩家回到

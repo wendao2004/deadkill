@@ -371,3 +371,117 @@ test('个人撤离：倒地者不能撤离，也不会收到 Result', async () =
     false,
   )
 })
+
+// ---------------------------------------------------------------- 仓库（塔科夫式）
+
+import { itemDefByKey } from '../shared/src/items.ts'
+import type { ItemInstance } from '../shared/src/items.ts'
+
+function instance(key: string, count = 1, uid = 1): ItemInstance {
+  const def = itemDefByKey(key)!
+  return { uid, def: def.id, count }
+}
+
+test('新档带新手仓库：绷带/弹药/怀表都在，uid 不重复', () => {
+  const store = new ProfileStore(null)
+  const stash = store.stashView('新人')
+  const uids = [
+    ...stash.grid.items.map((entry) => entry.item.uid),
+    ...stash.prep.items.map((entry) => entry.item.uid),
+  ]
+  assert.equal(stash.grid.cols, 10)
+  assert.equal(stash.grid.rows, 20)
+  assert.equal(stash.prep.cols, 4)
+  assert.equal(stash.prep.rows, 4)
+  assert.equal(uids.length, 3)
+  assert.equal(new Set(uids).size, 3, 'uid 必须互不相同')
+})
+
+test('出击准备栏：取出后清空，再次取出是 null', () => {
+  const store = new ProfileStore(null)
+  const id = '带货的人'
+  const stash = store.stashView(id)
+  const uid = stash.grid.items[0]!.item.uid
+  const prep = store.stashAction(id, { op: 'autoPrep', uid })
+  assert.equal(prep.error, undefined)
+  assert.equal(store.stashView(id).prep.items.length, 1)
+
+  const taken = store.takePrep(id)
+  assert.ok(taken, '准备栏里有一件时必须取出来')
+  assert.equal(taken!.items.length, 1)
+  assert.equal(store.stashView(id).prep.items.length, 0, '取出后必须清空')
+  assert.equal(store.takePrep(id), null, '空准备栏再取应返回 null')
+})
+
+test('撤离入库：物品进仓库并重新发号（不与世界号段冲突）', () => {
+  const store = new ProfileStore(null)
+  const id = '撤离的人'
+  const before = store.stashView(id).grid.items.length
+  // 世界号段从 100 万起：入库必须换号，否则会和仓库已有 uid 混淆。
+  const result = store.depositItems(id, [instance('valuable_watch', 1, 1_000_123)])
+  assert.equal(result.stored, 1)
+  assert.equal(result.overflowValue, 0)
+  const after = store.stashView(id).grid.items
+  assert.equal(after.length, before + 1)
+  const added = after.find((entry) => entry.item.def === itemDefByKey('valuable_watch')!.id)
+  assert.ok(added)
+  assert.notEqual(added!.item.uid, 1_000_123, '入库必须重新发号')
+})
+
+test('撤离入库：仓库满时按价值折算金币', () => {
+  const store = new ProfileStore(null)
+  const id = '塞爆仓库的人'
+  const def = itemDefByKey('medkit_small')!
+  // 10×20 = 200 格，1×2 的医疗包能放 100 件。塞 101 件，最后一件折算。
+  const items: ItemInstance[] = []
+  for (let i = 0; i < 101; i++) items.push(instance('medkit_small', 1, 2_000_000 + i))
+  const coinsBefore = store.get(id).coins
+  const result = store.depositItems(id, items)
+  // 新档仓库里本来就有三件新手物品，能放下的不到 100 件；关键是"放不下的
+  // 按价值折了金币"，而不是具体件数。
+  assert.ok(result.stored > 90 && result.stored < 101, `装下的件数应在 90~100（实测 ${result.stored}）`)
+  assert.equal(result.overflowValue, def.value * (101 - result.stored))
+  assert.equal(store.get(id).coins, coinsBefore + result.overflowValue)
+})
+
+test('仓库操作：移动、拆分、卖出', () => {
+  const store = new ProfileStore(null)
+  const id = '整理的人'
+  const stash = store.stashView(id)
+  const ammo = stash.grid.items.find((entry) => entry.item.def === itemDefByKey('ammo_45lc')!.id)!
+  const beforeCount = stash.grid.items.length
+  // 拆分 10 发出来（仓库里还有空位）
+  const split = store.stashAction(id, { op: 'split', area: 'grid', uid: ammo.item.uid, count: 10 })
+  assert.equal(split.error, undefined)
+  assert.equal(store.stashView(id).grid.items.length, beforeCount + 1)
+
+  // 卖出怀表：金币按基准价增加
+  const watch = store.stashView(id).grid.items.find((entry) => entry.item.def === itemDefByKey('valuable_watch')!.id)!
+  const coinsBefore = store.get(id).coins
+  const sold = store.stashAction(id, { op: 'sell', area: 'grid', uid: watch.item.uid })
+  assert.equal(sold.error, undefined)
+  assert.equal(sold.coins, coinsBefore + itemDefByKey('valuable_watch')!.value)
+  assert.ok(sold.notice?.includes('卖出'))
+
+  // 移进准备栏，再移回仓库
+  const moved = store.stashAction(id, { op: 'move', area: 'grid', uid: ammo.item.uid, to: 'prep', x: 0, y: 0, rotated: false })
+  assert.equal(moved.error, undefined)
+  assert.equal(store.stashView(id).prep.items.length, 1)
+  // 移回仓库要挑一个确实空着的角：(0,0) 还躺着新手医疗包。
+  const back = store.stashAction(id, { op: 'move', area: 'prep', uid: ammo.item.uid, to: 'grid', x: 9, y: 19, rotated: false })
+  assert.equal(back.error, undefined)
+  assert.equal(store.stashView(id).prep.items.length, 0)
+})
+
+test('仓库操作：非法输入被拒绝且不改档案', () => {
+  const store = new ProfileStore(null)
+  const id = '乱点的人'
+  const before = JSON.stringify(store.stashView(id))
+  const res = store.stashAction(id, { op: 'sell', area: 'grid', uid: 999999 })
+  assert.ok(res.error, '不存在的 uid 必须报错')
+  assert.equal(JSON.stringify(store.stashView(id)), before)
+  // 越界坐标
+  const item = store.stashView(id).grid.items[0]!
+  const bad = store.stashAction(id, { op: 'move', area: 'grid', uid: item.item.uid, to: 'grid', x: 99, y: 99, rotated: false })
+  assert.ok(bad.error)
+})

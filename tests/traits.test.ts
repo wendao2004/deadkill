@@ -32,6 +32,7 @@ import {
 } from '../shared/src/traits.ts'
 import { initPhysics } from '../shared/src/worldbuild.ts'
 import { World, rollLoot } from '../server/src/world.ts'
+import { countOf, fillLoot, lootOf } from './inventory-helpers.ts'
 import type { WebSocket } from 'ws'
 
 /** 只装备一条天赋，并给它指定等级 —— 服务端收到的就是这种形状。 */
@@ -206,18 +207,18 @@ test('包扎：按住 F 满 HEAL_MS 吃一条绷带、回 HEAL_AMOUNT 血', asyn
   stand(h, id, 0, 0)
   const p = h.player(id)
   p.health = 80
-  p.loot = [{ id: LOOT_ITEM.Bandage, count: 2 }]
+  p.inventory = fillLoot([{ id: LOOT_ITEM.Bandage, count: 2 }])
   h.step()
 
   // 扎一半：血一点没涨、绷带也还没扣。这条断言就是"打药不能被跳过"的守卫。
   hold(h, id, 20, Buttons.Heal)
   assert.ok(p.healMs > 0, '按住 F 必须开始积累进度')
   assert.equal(p.health, 80, '进度没满不许提前回血')
-  assert.equal(p.loot[0]!.count, 2, '进度没满不许扣绷带')
+  assert.equal(countOf(p.inventory, LOOT_ITEM.Bandage), 2, '进度没满不许扣绷带')
 
   hold(h, id, healTicks(), Buttons.Heal)
   assert.equal(p.health, 80 + HEAL_AMOUNT, '扎完必须回满 HEAL_AMOUNT')
-  assert.equal(p.loot[0]!.count, 1, '扎一次扣一条绷带')
+  assert.equal(countOf(p.inventory, LOOT_ITEM.Bandage), 1, '扎一次扣一条绷带')
   // 不在这里断言 healMs === 0：手里还有第二条绷带、血也没满，包扎会自动接着开始
   // （这正是我们想要的粘手行为），所以进度条在扎完的那一刻就已经从 0 重新长了。
 
@@ -234,10 +235,10 @@ test('包扎：满血按住 F 什么都不发生（不浪费绷带）', async ()
   stand(h, id, 0, 0)
   const p = h.player(id)
   p.health = MAX_HEALTH
-  p.loot = [{ id: LOOT_ITEM.Bandage, count: 1 }]
+  p.inventory = fillLoot([{ id: LOOT_ITEM.Bandage, count: 1 }])
   hold(h, id, healTicks() * 2, Buttons.Heal)
   assert.equal(p.health, MAX_HEALTH)
-  assert.equal(p.loot[0]!.count, 1, '满血不该白白消耗绷带')
+  assert.equal(countOf(p.inventory, LOOT_ITEM.Bandage), 1, '满血不该白白消耗绷带')
   assert.equal(p.healMs, 0)
 })
 
@@ -247,7 +248,7 @@ test('包扎：没有绷带时按 F 不会凭空回血', async () => {
   stand(h, id, 0, 0)
   const p = h.player(id)
   p.health = 40
-  p.loot = []
+  p.inventory = fillLoot([])
   hold(h, id, healTicks() * 2, Buttons.Heal)
   assert.equal(p.health, 40, '没有绷带就绝不能回血 —— 否则"打药"这条机制等于不存在')
   assert.equal(p.healMs, 0)
@@ -259,7 +260,7 @@ test('包扎：中途走开超过容差就清零，进度不保留', async () =>
   stand(h, id, 0, 0)
   const p = h.player(id)
   p.health = 80
-  p.loot = [{ id: LOOT_ITEM.Bandage, count: 1 }]
+  p.inventory = fillLoot([{ id: LOOT_ITEM.Bandage, count: 1 }])
   hold(h, id, 40, Buttons.Heal)
   assert.ok(p.healMs > 0)
 
@@ -269,7 +270,7 @@ test('包扎：中途走开超过容差就清零，进度不保留', async () =>
   // 清零之后同一帧就会从新位置重新开扎，所以只能断言"从头开始"，不能断言等于 0。
   assert.ok(p.healMs <= TICK_MS * 2 + 0.01, '位移超过容差必须从 0 重来，实际 ' + p.healMs)
   assert.equal(p.health, 80)
-  assert.equal(p.loot[0]!.count, 1)
+  assert.equal(countOf(p.inventory, LOOT_ITEM.Bandage), 1)
 })
 
 test('快手：包扎与搜刮都只要七成时间', async () => {
@@ -280,7 +281,7 @@ test('快手：包扎与搜刮都只要七成时间', async () => {
     stand(h, id, 0, 0)
     const p = h.player(id)
     p.health = 80
-    p.loot = [{ id: LOOT_ITEM.Bandage, count: 1 }]
+    p.inventory = fillLoot([{ id: LOOT_ITEM.Bandage, count: 1 }])
     h.step()
     if (h === fast) {
       h.world.receiveLoadout(id, 1, solo(Trait.QuickHand, 3))
@@ -323,8 +324,8 @@ test('搜到的绷带只进背包，不回血', async () => {
     h.step()
   }
   assert.ok(
-    p.loot.some((item) => item.id === LOOT_ITEM.Bandage),
-    '搜到绷带必须进背包，实际背包：' + JSON.stringify(p.loot),
+    countOf(p.inventory, LOOT_ITEM.Bandage) > 0,
+    '搜到绷带必须进背包，实际背包：' + JSON.stringify(lootOf(p.inventory)),
   )
   assert.equal(p.health, 100, '绷带落进背包的那一刻不许立刻回血 —— 打药是个动作')
 })

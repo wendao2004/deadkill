@@ -23,6 +23,21 @@ import {
   traitUpgradeCost,
   attachmentBit,
   attachmentById,
+  // ---- 仓库 / 背包 ----
+  createStash,
+  createGrid,
+  sanitizeStash,
+  tryAddToContainer,
+  moveWithin,
+  splitWithin,
+  findSlot,
+  removeItem as removeFromContainer,
+  itemDef,
+  itemDefByKey,
+  totalValue,
+  type StashState,
+  type GridContainer,
+  type ItemInstance,
 } from '@dk/shared'
 
 export interface Profile {
@@ -34,6 +49,20 @@ export interface Profile {
   attachmentOwned: number
   /** 已付款、尚未在某一局领取的随身补给：bit1 绷带，bit2 备弹。 */
   extrasOwned: number
+  /**
+   * 仓库：10×20 大网格 + 4×4 出击准备栏。
+   *
+   * 放在档案里而不是客户端：这是唯一账本。撤离入库、出击扣除都发生在这里，
+   * 客户端拿到的只是一份显示用快照。
+   */
+  stash: StashState
+  /**
+   * 档案自己的物品发号器，从 1 开始。
+   *
+   * 与世界的号段（100 万起）刻意错开：带进局的物品保留原 uid 才能保住
+   * 玩家摆的位次，两个号段不重叠才不会出现"两件不同东西同一个 uid"。
+   */
+  nextItemUid: number
   updatedAt: number
 }
 
@@ -47,6 +76,61 @@ export interface ProfileView {
 export type BuyResult =
   | { ok: true; profile: Profile; cost: number }
   | { ok: false; profile: Profile; error: string }
+
+/** 仓库/准备栏里的操作。 */
+export type StashAction =
+  | { op: 'move'; area: 'grid' | 'prep'; uid: number; to: 'grid' | 'prep'; x: number; y: number; rotated: boolean }
+  | { op: 'split'; area: 'grid' | 'prep'; uid: number; count: number }
+  /** 出售：直接按物品基准价换金币（塔科夫里是卖给商人，这里省掉商人 UI）。 */
+  | { op: 'sell'; area: 'grid' | 'prep'; uid: number }
+  /** 一键塞进出击准备栏（自动找位）。 */
+  | { op: 'autoPrep'; uid: number }
+
+/**
+ * 解析客户端发来的仓库操作（HTTP body 是任意 JSON）。
+ *
+ * 白名单式：只认四种 op，uid 必须是正整数，坐标必须是 0..255 的整数。
+ * 少了这层，`NaN` 会一路传进占格计算，表现成"仓库偶尔放不下东西"。
+ */
+export function parseStashAction(raw: unknown): StashAction | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const uid = Number(o.uid)
+  if (!Number.isInteger(uid) || uid <= 0 || uid > 0x7fffffff) return null
+  const area = (v: unknown): 'grid' | 'prep' | null => (v === 'grid' || v === 'prep' ? v : null)
+  const coord = (v: unknown): number | null => {
+    const n = Number(v)
+    return Number.isInteger(n) && n >= 0 && n <= 255 ? n : null
+  }
+  if (o.op === 'move') {
+    const from = area(o.area)
+    const to = area(o.to)
+    const x = coord(o.x)
+    const y = coord(o.y)
+    if (!from || !to || x === null || y === null) return null
+    return { op: 'move', area: from, uid, to, x, y, rotated: o.rotated === true }
+  }
+  if (o.op === 'split') {
+    const from = area(o.area)
+    const count = Number(o.count)
+    if (!from || !Number.isInteger(count) || count <= 0) return null
+    return { op: 'split', area: from, uid, count }
+  }
+  if (o.op === 'sell') {
+    const from = area(o.area)
+    if (!from) return null
+    return { op: 'sell', area: from, uid }
+  }
+  if (o.op === 'autoPrep') return { op: 'autoPrep', uid }
+  return null
+}
+
+export interface StashActionResult {
+  stash: StashState
+  coins: number
+  error?: string
+  notice?: string
+}
 
 const MAX_COINS = 9_999_999
 const MAX_PROFILES = 512
@@ -111,14 +195,25 @@ export class ProfileStore {
   }
 
   private createProfile(id: string): Profile {
-    return {
+    const profile: Profile = {
       id,
       coins: STARTING_COINS,
       traitOwned: 0,
       attachmentOwned: 0,
       extrasOwned: 0,
+      stash: createStash(),
+      nextItemUid: 1,
       updatedAt: Date.now(),
     }
+    // 新手仓库：两卷绷带、一盒子弹、一块怀表。空仓库会让玩家第一次打开
+    // 仓库时以为功能坏了；而给太多又会让"搜刮"失去意义。
+    for (const [key, count] of [['medkit_small', 2], ['ammo_45lc', 30], ['valuable_watch', 1]] as const) {
+      const def = itemDefByKey(key)
+      if (!def) continue
+      const next = tryAddToContainer(profile.stash.grid, { uid: profile.nextItemUid++, def: def.id, count })
+      if (next) profile.stash.grid = next
+    }
+    return profile
   }
 
   view(id: string): ProfileView {
@@ -208,6 +303,155 @@ export class ProfileStore {
     return p
   }
 
+  /** 仓库只读视图（HTTP 直接序列化；客户端只展示，不做本地裁决）。 */
+  stashView(id: string): StashState {
+    return this.get(id).stash
+  }
+
+  /**
+   * 取出出击准备栏：返回原容器并清空。
+   *
+   * 这就是塔科夫的风险面 —— 带出去的东西**在进局那一刻**就从仓库消失了，
+   * 死了不会回来。如果等到撤离才扣，玩家可以带满仓库打十局、一局不撤也不亏。
+   */
+  takePrep(id: string): GridContainer | null {
+    const p = this.get(id)
+    if (p.stash.prep.items.length === 0) return null
+    const prep = p.stash.prep
+    p.stash.prep = createGrid(prep.cols, prep.rows)
+    p.updatedAt = Date.now()
+    this.dirty = true
+    this.save()
+    return prep
+  }
+
+  /**
+   * 撤离入库：把背包里的东西全部搬进仓库。
+   *
+   * 仓库满时按基准价折成金币（而不是让玩家带出来的东西凭空消失）。
+   * 所有物品**重新发号**：世界里的 uid 从 100 万起，与档案号段不能混。
+   */
+  depositItems(id: string, items: ItemInstance[]): { stored: number; overflowValue: number } {
+    const p = this.get(id)
+    let stored = 0
+    let overflowValue = 0
+    for (const item of items) {
+      const def = itemDef(item.def)
+      if (!def) continue
+      const fresh: ItemInstance = { ...item, uid: this.takeUid(p) }
+      // 子容器原样带着走：背包里的箱子/弹匣不算新物品，但里面的东西也不能丢。
+      const next = tryAddToContainer(p.stash.grid, fresh)
+      if (next) {
+        p.stash.grid = next
+        stored += fresh.count
+      } else {
+        overflowValue += def.value * item.count
+      }
+    }
+    if (overflowValue > 0) p.coins = Math.min(MAX_COINS, p.coins + Math.floor(overflowValue))
+    p.updatedAt = Date.now()
+    this.dirty = true
+    this.save()
+    return { stored, overflowValue }
+  }
+
+  /** 仓库内操作（移动/拆分/出售/一键放准备栏）。 */
+  stashAction(id: string, action: StashAction): StashActionResult {
+    const p = this.get(id)
+    const fail = (error: string): StashActionResult => ({ stash: p.stash, coins: p.coins, error })
+    const commit = (area: 'grid' | 'prep', container: GridContainer): void => {
+      if (area === 'grid') p.stash.grid = container
+      else p.stash.prep = container
+    }
+    const areaOf = (area: 'grid' | 'prep'): GridContainer => (area === 'grid' ? p.stash.grid : p.stash.prep)
+
+    if (action.op === 'move') {
+      // 源容器按 uid 现找，不信客户端传的 area：跨网格拖拽时"命中的是目标
+      // 网格"，客户端根本不知道源是哪边；uid 在档案内唯一，这里一定找得到。
+      const fromArea: 'grid' | 'prep' = p.stash.grid.items.some((entry) => entry.item.uid === action.uid)
+        ? 'grid'
+        : 'prep'
+      const from = areaOf(fromArea)
+      const to = areaOf(action.to)
+      const result = moveWithin(from, to, action.uid, action.x, action.y, action.rotated)
+      if (!result.ok) return fail(result.error ?? '无法移动')
+      if (fromArea === action.to) {
+        commit(action.to, result.to)
+      } else {
+        commit(fromArea, result.from)
+        commit(action.to, result.to)
+      }
+      this.dirty = true
+      this.save()
+      return { stash: p.stash, coins: p.coins }
+    }
+
+    if (action.op === 'split') {
+      const container = areaOf(action.area)
+      const result = splitWithin(container, action.uid, action.count, () => this.takeUid(p))
+      if (!result.ok) return fail(result.error)
+      commit(action.area, result.container)
+      this.dirty = true
+      this.save()
+      return { stash: p.stash, coins: p.coins }
+    }
+
+    if (action.op === 'autoPrep') {
+      const placed = p.stash.grid.items.find((entry) => entry.item.uid === action.uid)
+      if (!placed) return fail('物品不在仓库里')
+      const slot = findSlot(p.stash.prep, placed.item)
+      if (!slot) return fail('出击准备栏已满')
+      const result = moveWithin(p.stash.grid, p.stash.prep, action.uid, slot.x, slot.y, slot.rotated)
+      if (!result.ok) return fail(result.error ?? '无法移动')
+      p.stash.grid = result.from
+      p.stash.prep = result.to
+      this.dirty = true
+      this.save()
+      return { stash: p.stash, coins: p.coins }
+    }
+
+    // sell
+    const container = areaOf(action.area)
+    const placed = container.items.find((entry) => entry.item.uid === action.uid)
+    if (!placed) return fail('物品不在仓库里')
+    const def = itemDef(placed.item.def)
+    if (!def) return fail('未知物品')
+    try {
+      const removed = removeFromContainer(container, action.uid)
+      commit(action.area, removed.container)
+      const gain = def.value * removed.item.count
+      p.coins = Math.min(MAX_COINS, p.coins + gain)
+      p.updatedAt = Date.now()
+      this.dirty = true
+      this.save()
+      return { stash: p.stash, coins: p.coins, notice: `卖出 ${def.name} ×${removed.item.count} · +$${gain}` }
+    } catch {
+      return fail('物品不在仓库里')
+    }
+  }
+
+  /**
+   * 档案内发号：1..999_999（世界用 100 万起）。
+   *
+   * 跑到上限时扫描仓库找空号而不是直接回绕到 1 —— 回绕会和已在仓库里的
+   * 物品撞号，那会让两件东西共用一个 uid，之后任何拖拽都会定位错乱。
+   */
+  private takeUid(p: Profile): number {
+    if (p.nextItemUid < 999_999) return p.nextItemUid++
+    const used = new Set<number>()
+    const walk = (container: GridContainer): void => {
+      for (const placed of container.items) {
+        used.add(placed.item.uid)
+        if (placed.item.inside) walk(placed.item.inside)
+      }
+    }
+    walk(p.stash.grid)
+    walk(p.stash.prep)
+    let uid = 1
+    while (used.has(uid)) uid++
+    return uid
+  }
+
   /** 测试/诊断：当前档案数。 */
   get size(): number {
     return this.profiles.size
@@ -220,12 +464,16 @@ export class ProfileStore {
       for (const profile of raw.profiles ?? []) {
         const id = sanitizeProfileId(profile.id)
         if (!id) continue
+        const stash = sanitizeStash(profile.stash)
+        // 旧档没有仓库：补一个空的，而不是整份档案作废。
         this.profiles.set(id, {
           id,
           coins: Math.max(0, Math.min(MAX_COINS, Math.round(profile.coins ?? STARTING_COINS))),
           traitOwned: (profile.traitOwned ?? 0) >>> 0,
           attachmentOwned: (profile.attachmentOwned ?? 0) >>> 0,
           extrasOwned: (profile.extrasOwned ?? 0) & 0b11,
+          stash,
+          nextItemUid: Math.max(1, Math.floor(Number(profile.nextItemUid) || 1)),
           updatedAt: profile.updatedAt ?? Date.now(),
         })
       }

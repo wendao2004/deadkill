@@ -83,6 +83,7 @@ import type { World as PhysicsWorld } from '@dimforge/rapier3d-compat'
 import { AudioKit } from './audio.ts'
 import { Feedback } from './feedback.ts'
 import { createObjectiveHud, type ObjectiveHud, type ObjectiveModel } from './hud.ts'
+import { createInventoryUi, type InventoryUi } from './inventory-ui.ts'
 import { createMapOverlay, type MapOverlay } from './map.ts'
 import { InputController, SLOT_CYCLE_BACK, SLOT_CYCLE_FORWARD } from './input.ts'
 import { Net, type CloseInfo } from './net.ts'
@@ -380,6 +381,8 @@ export class Game {
   private lastKernelSteps = 0
 
   private readonly net = new Net()
+  /** 局内背包面板（Tab）。构造尾部创建：它要用 net 与 input。 */
+  private inventoryUi: InventoryUi | null = null
   private readonly input: InputController
   private readonly renderer: Renderer
   private world: PhysicsWorld | null = null
@@ -618,6 +621,21 @@ export class Game {
     )
     this.input.applySettings(this.settings)
 
+    // 背包面板：拖拽只发意图，服务端回全量再重画（见 inventory-ui.ts 头注释）。
+    this.inventoryUi = createInventoryUi({
+      onAction: (action) => this.net.sendInventoryAction(action),
+      onOpenChange: (open) => {
+        if (open) {
+          // 网格拖拽需要一个能自由移动的光标；释放锁之后 input 会转成降级转向，
+          // 关面板时再锁回来（requestLock 是 force，冷却/失败计数都不挡）。
+          if (document.pointerLockElement) document.exitPointerLock()
+          this.options.onStatus('背包已打开 · 游戏仍在继续')
+        } else {
+          this.input.requestLock(true)
+        }
+      },
+    })
+
     // 注册顺序就是声明，依赖关系由 deps 兜底。这里刻意把四个阶段拆开：
     // 固定步只跑预测（一个 tick 一个输入），update 先做远端插值再做表现，
     // lateUpdate 只放"必须看到最终画面状态"的反馈（DOM/粒子收尾）。
@@ -743,6 +761,7 @@ export class Game {
       onResult: (result) => this.onProtocolResult(result),
       onProfile: (profile) => this.options.onProfile?.(profile),
       onLoot: (loot) => this.onLoot(loot),
+      onInventory: (packet) => this.inventoryUi?.update(packet),
       onNames: (entries) => {
         this.playerNames.clear()
         for (const entry of entries) this.playerNames.set(entry.id, entry.name)
@@ -780,6 +799,8 @@ export class Game {
     this.objectiveHud = null
     this.mapOverlay?.dispose()
     this.mapOverlay = null
+    this.inventoryUi?.dispose()
+    this.inventoryUi = null
     this.audio.dispose()
     this.renderer.dispose()
     this.kernel.dispose(this.ctx)
@@ -914,7 +935,22 @@ export class Game {
     ].join('\n')
   }
 
-  /** M 键：打开/关闭猎场地图。地图打开时游戏继续跑，玩家仍然暴露在危险里。 */  toggleMap(): void {
+  /** M 键：打开/关闭猎场地图。地图打开时游戏继续跑，玩家仍然暴露在危险里。 */  /**
+   * Tab：打开/关闭背包。
+   *
+   * 打开时游戏**不暂停**（多人对局没法暂停），玩家仍然暴露在危险里 ——
+   * 这是塔科夫式"搜包时被偷袭"的代价，也是这套系统的紧张感来源。
+   */
+  toggleInventory(): void {
+    this.inventoryUi?.toggle()
+  }
+
+  /** 背包面板是否打开（Esc 优先关它，而不是弹暂停层）。 */
+  get inventoryVisible(): boolean {
+    return this.inventoryUi?.visible ?? false
+  }
+
+  toggleMap(): void {
     this.mapOverlay?.toggle()
   }
 

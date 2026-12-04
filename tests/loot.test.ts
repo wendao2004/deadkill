@@ -29,6 +29,7 @@ import {
 } from '../shared/src/protocol.ts'
 import { initPhysics } from '../shared/src/worldbuild.ts'
 import { World, rollLoot } from '../server/src/world.ts'
+import { countOf, fillLoot, lootOf } from './inventory-helpers.ts'
 import type { WebSocket } from 'ws'
 
 // ---------------------------------------------------------------- 编解码
@@ -316,13 +317,13 @@ test('搜索进度：站住不动按住交互，累积到 100% 后点被搜空',
   assert.equal(done.nearSpotId, -1, '搜空的点不该再算"身边有点"')
 
   const expected = rollLoot(0, spot.kind, h.world.lootSeed)
-  let cash = expected.cash
-  for (const item of expected.items) {
-    if (item.id === LOOT_ITEM.Liquor) cash += 30 * item.count
-    if (item.id === LOOT_ITEM.Watch) cash += 90 * item.count
-  }
-  assert.equal(done.carriedValue, cash, '到手价值必须等于这个点算出来的现金 + 消耗品折价')
-  assert.deepEqual(done.loot, withStarterLoot(expected.items))
+  // 烈酒/怀表现在是**物品**（进背包、撤离才变现），不再当场折算现金；
+  // 弹药直接进备弹池，不进背包。所以现金只有搜刮点本身的 roll.cash。
+  assert.equal(done.carriedValue, expected.cash, '现金只算这个点掷出来的现金')
+  assert.deepEqual(
+    lootOf(done.inventory),
+    withStarterLoot(expected.items.filter((item) => item.id !== LOOT_ITEM.Ammo)),
+  )
 
   // 搜到东西必须给本人一句提示（走已有的 Text 通道，不占广播）。
   const texts = socket.sent.filter((b) => new Uint8Array(b)[0] === Msg.Text).map((b) => decodeText(b))
@@ -340,7 +341,11 @@ test('搜索进度：站住不动按住交互，累积到 100% 后点被搜空',
   assert.equal(last.searchPct, 0)
   assert.equal(last.searchSpotId, -1)
   assert.equal(last.nearSpotId, -1)
-  assert.deepEqual(last.items, withStarterLoot(expected.items), '包里的物品必须和背包一致')
+  assert.deepEqual(
+    last.items,
+    withStarterLoot(expected.items.filter((item) => item.id !== LOOT_ITEM.Ammo)),
+    '包里的物品必须和背包一致（弹药直接进备弹池，不占背包格）',
+  )
 })
 
 test('搜索进度：中途走开超过 0.6 米就清零，进度不能存着', async () => {
@@ -390,7 +395,7 @@ test('同一个点搜过一次之后再搜是空的（全场共享）', async ()
   hold(h, second.id, FULL_TICKS)
   const empty = h.player(second.id)
   assert.equal(empty.carriedValue, 0, '搜过的点必须什么都给不出来')
-  assert.deepEqual(empty.loot, withStarterLoot([]), '搜过的点不该再给东西（只剩出生绷带）')
+  assert.deepEqual(lootOf(empty.inventory), withStarterLoot([]), '搜过的点不该再给东西（只剩出生绷带）')
   assert.equal(empty.searchMs, 0, '对着空点按交互不该积累进度')
   assert.equal(empty.searchSpotId, -1)
 })
@@ -423,7 +428,7 @@ test('搜刮是确定性的：同一个点两次独立重算得到同一份战�
     stand(h, id, SPOTS[3]!.x, SPOTS[3]!.z)
     hold(h, id, FULL_TICKS)
     const player = h.player(id)
-    runs.push({ value: player.carriedValue, loot: player.loot })
+    runs.push({ value: player.carriedValue, loot: lootOf(player.inventory) })
     assert.equal(h.searched.has(3), true)
   }
   assert.deepEqual(runs[0], runs[1], '两个独立世界的同一个点必须掉同一份东西')
@@ -439,7 +444,7 @@ test('尸体缓存：击杀掉落、赏金掉落、摸尸接管', async () => {
   // 把乙放到 (0,0)：离任何静态搜刮点都超过 SEARCH_RADIUS，保证搜到的是尸体。
   stand(h, b.id, 0, 0)
   B.carriedValue = 300
-  B.loot = [{ id: LOOT_ITEM.Bandage, count: 2 }]
+  B.inventory = fillLoot([{ id: LOOT_ITEM.Bandage, count: 2 }])
 
   const internals = h.world as unknown as {
     kill(victim: TestPlayer, killerId: number, headshot: boolean): void
@@ -452,7 +457,7 @@ test('尸体缓存：击杀掉落、赏金掉落、摸尸接管', async () => {
   internals.kill(B, a.id, false)
 
   assert.equal(B.carriedValue, 0, '死者现金必须清空，转进尸体')
-  assert.deepEqual(B.loot, [], '死者背包必须清空，转进尸体')
+  assert.deepEqual(lootOf(B.inventory), [], '死者背包必须清空，转进尸体')
   assert.equal(A.carriedValue, KILL_REWARD, '击杀者应立刻拿到击杀奖励')
   assert.equal(internals.bodyCaches.length, 1, '应留下一个尸体缓存')
   const cache = internals.bodyCaches[0]!
@@ -466,7 +471,7 @@ test('尸体缓存：击杀掉落、赏金掉落、摸尸接管', async () => {
   hold(h, a.id, FULL_TICKS)
   assert.equal(A.carriedValue, KILL_REWARD + 300, '搜尸后应拿到死者的现金')
   assert.deepEqual(
-    A.loot,
+    lootOf(A.inventory),
     [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES + 2 }],
     '搜尸后应拿到死者的物品（叠加自己出生自带的绷带）',
   )
@@ -479,7 +484,7 @@ test('尸体缓存：击杀掉落、赏金掉落、摸尸接管', async () => {
 test('出生自带 1 条绷带：没有搜刮点的图也能至少止血一次', async () => {
   const h = await boot()
   const { id } = h.join('新猎人')
-  assert.deepEqual(h.player(id).loot, [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }])
+  assert.deepEqual(lootOf(h.player(id).inventory), [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }])
 })
 
 test('回合清场：满血满弹、拿回出生绷带、尸体缓存计数器复位', async () => {
@@ -489,7 +494,7 @@ test('回合清场：满血满弹、拿回出生绷带、尸体缓存计数器�
   const A = h.player(a.id)
   const B = h.player(b.id)
   B.carriedValue = 100
-  B.loot = [{ id: LOOT_ITEM.Watch, count: 1 }]
+  B.inventory = fillLoot([{ id: LOOT_ITEM.Watch, count: 1 }])
 
   const internals = h.world as unknown as {
     kill(victim: TestPlayer, killerId: number, headshot: boolean): void
@@ -512,7 +517,7 @@ test('回合清场：满血满弹、拿回出生绷带、尸体缓存计数器�
   h.step()
 
   assert.equal(A.health, A.maxHealth, '新一局必须满血')
-  assert.deepEqual(A.loot, [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }], '新一局拿回出生绷带')
+  assert.deepEqual(lootOf(A.inventory), [{ id: LOOT_ITEM.Bandage, count: STARTING_BANDAGES }], '新一局拿回出生绷带')
   assert.equal(B.alive, true, '上一局死掉的人要站起来')
   assert.equal(internals.bodyCaches.length, 0)
   assert.equal(internals.nextBodyId, -2, '尸体 id 计数器必须复位')
@@ -532,7 +537,7 @@ test('断线保留：同 userId 在宽限期内重连回同一角色、位置与
   assert.equal(first.resumed, false)
   const A = h.player(first.id)
   A.carriedValue = 250
-  A.loot = [{ id: LOOT_ITEM.Watch, count: 1 }]
+  A.inventory = fillLoot([{ id: LOOT_ITEM.Watch, count: 1 }])
   A.character.teleport({ x: 5, y: GROUND, z: 7 })
 
   h.world.detachPlayer(first.id)
@@ -544,7 +549,7 @@ test('断线保留：同 userId 在宽限期内重连回同一角色、位置与
   assert.equal(second.spawn.x, 5, 'Welcome 出生点应是当前脚底位置')
   assert.equal(second.spawn.z, 7)
   assert.equal(h.player(first.id).carriedValue, 250, '携带现金必须保留')
-  assert.deepEqual(h.player(first.id).loot, [{ id: LOOT_ITEM.Watch, count: 1 }])
+  assert.deepEqual(lootOf(h.player(first.id).inventory), [{ id: LOOT_ITEM.Watch, count: 1 }])
 
   // 不同账号不能蹭别人的角色。
   const other = h.world.addPlayer(socketB as unknown as WebSocket, '乙', 'user-other')!

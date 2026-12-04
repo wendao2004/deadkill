@@ -1,0 +1,399 @@
+/* ============================================================================
+   塔科夫式网格背包 / 仓库
+   ----------------------------------------------------------------------------
+   沿用 index.html 的设计变量（--ink/--bone/--ash/--amber/--blood/--font-display/
+   --shadow-hard），不新造配色。三条硬约束与 hud.css 相同：
+   * 零模糊投影（0 blur 的硬位移影）；
+   * 动画只碰 transform / opacity；
+   * 没有外链图片，格线用 repeating-linear-gradient 现算。
+   ========================================================================== */
+
+.dk-grid {
+  position: relative;
+  flex: none;
+  /* 格线：两层 1px 线，横竖各一套。--cell 由 JS 写进来（46px 默认）。 */
+  background-color: rgba(10, 11, 9, 0.72);
+  background-image:
+    repeating-linear-gradient(to right, rgba(216, 207, 186, 0.09) 0 1px, transparent 1px var(--cell, 46px)),
+    repeating-linear-gradient(to bottom, rgba(216, 207, 186, 0.09) 0 1px, transparent 1px var(--cell, 46px));
+  border: 1px solid rgba(216, 207, 186, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(8, 9, 7, 0.6), 4px 4px 0 rgba(8, 9, 7, 0.45);
+}
+
+.dk-grid__items {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------------------------------------------------------------- 物品 */
+
+.dk-item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: 2px;
+  padding: 4px 5px;
+  border: 1.5px solid rgba(216, 207, 186, 0.32);
+  border-radius: 2px;
+  background: linear-gradient(to bottom, rgba(58, 54, 44, 0.96), rgba(28, 26, 21, 0.98));
+  color: var(--bone, #d8cfba);
+  font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif);
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: left;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: transform 90ms ease, border-color 90ms ease;
+}
+
+.dk-item:hover {
+  border-color: var(--amber, #d99a4a);
+  transform: translateY(-1px);
+}
+
+.dk-item:active {
+  cursor: grabbing;
+}
+
+.dk-item.is-dragging {
+  opacity: 0.28;
+}
+
+.dk-item__name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.dk-item__count {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--amber, #d99a4a);
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+/* 分类色：只染左边框，避免整块颜色喧宾夺主。 */
+.dk-item--weapon { border-left: 3px solid #c96a4a; }
+.dk-item--part { border-left: 3px solid #8a9bb5; }
+.dk-item--ammo { border-left: 3px solid #b9a35c; }
+.dk-item--med { border-left: 3px solid #c25f63; }
+.dk-item--valuable { border-left: 3px solid #d9b64a; }
+.dk-item--key { border-left: 3px solid #7fae7a; }
+.dk-item--material { border-left: 3px solid #9a8f7e; }
+.dk-item--container { border-left: 3px solid #a07ab0; }
+
+/* 拖拽中的幽灵：挂在 body 上，必须 fixed 且不吃指针事件。 */
+.dk-item--ghost {
+  position: fixed;
+  z-index: 999;
+  margin: 0;
+  pointer-events: none;
+  opacity: 0.92;
+  border-color: var(--amber, #d99a4a);
+  box-shadow: 0 0 0 1px rgba(217, 154, 74, 0.5), 8px 10px 0 rgba(0, 0, 0, 0.45);
+  transform: rotate(-0.6deg) scale(1.02);
+}
+
+/* ---------------------------------------------------------------- 局内背包面板 */
+
+.dk-inv {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 3vw, 40px);
+  background: radial-gradient(circle at 50% 40%, rgba(10, 12, 10, 0.72), rgba(4, 5, 4, 0.9));
+  font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif);
+  color: var(--bone, #d8cfba);
+}
+
+.dk-inv.is-on {
+  display: flex;
+}
+
+.dk-inv__card {
+  display: flex;
+  gap: clamp(14px, 2vw, 26px);
+  width: min(980px, 96vw);
+  max-height: 92vh;
+  padding: clamp(14px, 2vw, 24px);
+  overflow: hidden;
+  background: linear-gradient(to bottom, rgba(26, 27, 23, 0.985), rgba(12, 12, 10, 0.995));
+  border: 2px solid rgba(216, 207, 186, 0.26);
+  border-top: 3px solid var(--amber, #d99a4a);
+  box-shadow: var(--shadow-hard, 8px 10px 0 rgba(8, 9, 7, 0.55));
+}
+
+.dk-inv__main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dk-inv__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: clamp(210px, 22vw, 280px);
+  flex: none;
+  border-left: 1px solid rgba(216, 207, 186, 0.16);
+  padding-left: clamp(12px, 1.6vw, 20px);
+}
+
+.dk-inv__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dk-inv__title {
+  margin: 0;
+  font-family: var(--font-display, serif);
+  font-size: clamp(18px, 2.1vw, 24px);
+  letter-spacing: 0.24em;
+  color: var(--bone, #d8cfba);
+}
+
+.dk-inv__meta {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ash, #9b9483);
+}
+
+.dk-inv__meta b {
+  color: var(--amber, #d99a4a);
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-inv__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dk-inv__label {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ash, #9b9483);
+}
+
+.dk-inv__slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 装备槽：只读展示（武器不参与网格拖拽，见 shared/inventory.ts 的说明）。 */
+.dk-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 132px;
+  padding: 7px 10px;
+  background: rgba(20, 21, 17, 0.9);
+  border: 1px solid rgba(216, 207, 186, 0.2);
+  border-left: 3px solid rgba(201, 106, 74, 0.8);
+}
+
+.dk-slot__key {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ash, #9b9483);
+}
+
+.dk-slot__name {
+  font-size: 13px;
+  color: var(--bone, #d8cfba);
+}
+
+.dk-slot__ammo {
+  font-size: 11px;
+  color: var(--amber, #d99a4a);
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-inv__grids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: clamp(14px, 2vw, 24px);
+}
+
+/* 侧栏：选中物品详情 + 操作提示 */
+.dk-inv__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  min-height: 120px;
+  background: rgba(18, 19, 16, 0.9);
+  border: 1px solid rgba(216, 207, 186, 0.18);
+}
+
+.dk-inv__detail-name {
+  font-family: var(--font-display, serif);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+
+.dk-inv__detail-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ash, #9b9483);
+}
+
+.dk-inv__detail-row b {
+  color: var(--bone, #d8cfba);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-inv__hint {
+  margin-top: auto;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ash, #9b9483);
+}
+
+.dk-inv__hint kbd {
+  display: inline-block;
+  padding: 0 4px;
+  margin: 0 1px;
+  border: 1px solid rgba(216, 207, 186, 0.3);
+  border-bottom-width: 2px;
+  border-radius: 2px;
+  background: rgba(30, 30, 26, 0.9);
+  color: var(--bone, #d8cfba);
+  font-size: 10px;
+}
+
+.dk-inv__close {
+  align-self: flex-start;
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid rgba(216, 207, 186, 0.3);
+  color: var(--ash, #9b9483);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+}
+
+.dk-inv__close:hover {
+  color: var(--bone, #d8cfba);
+  border-color: var(--amber, #d99a4a);
+}
+
+/* ---------------------------------------------------------------- 仓库页（大厅） */
+
+.dk-stash {
+  display: flex;
+  gap: clamp(16px, 2.4vw, 30px);
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding: clamp(10px, 1.6vw, 20px) 0;
+}
+
+.dk-stash__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 220px;
+  flex: 1;
+}
+
+.dk-stash__scroll {
+  max-height: min(58vh, 560px);
+  overflow: auto;
+  padding: 6px;
+  /* 滚动区域自带一层暗底，避免格子线在滚动时"飘"。 */
+  background: rgba(8, 9, 7, 0.45);
+}
+
+.dk-stash__notice {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--amber, #d99a4a);
+}
+
+.dk-stash__hint {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ash, #9b9483);
+}
+
+.dk-stash__hint b {
+  color: var(--bone, #d8cfba);
+}
+
+.dk-stash__error {
+  color: var(--blood, #c25f63);
+}
+
+/* ---------------------------------------------------------------- 右键菜单 */
+
+.dk-inv__menu {
+  position: fixed;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  min-width: 130px;
+  padding: 4px;
+  background: rgba(18, 19, 16, 0.99);
+  border: 1px solid rgba(216, 207, 186, 0.3);
+  border-left: 3px solid var(--amber, #d99a4a);
+  box-shadow: 6px 8px 0 rgba(0, 0, 0, 0.5);
+}
+
+.dk-inv__menu-item {
+  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  color: var(--bone, #d8cfba);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dk-inv__menu-item:hover {
+  background: rgba(217, 154, 74, 0.16);
+  color: var(--amber, #d99a4a);
+}
+
+/* 竖放的一列宽物品：名字竖排，否则只能显示成一个字加省略号。 */
+.dk-item--narrow .dk-item__name {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 0.08em;
+  white-space: normal;
+  max-height: 100%;
+}
+
+/* 1×1 物品：只显示首字 + 数量，名字完整写在 title 里。 */
+.dk-item--tiny .dk-item__name {
+  font-size: 10px;
+  letter-spacing: 0;
+  color: var(--ash, #9b9483);
+}

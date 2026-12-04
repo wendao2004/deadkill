@@ -73,6 +73,7 @@ import { deployBrief, worldLine, artProfile } from './art-direction.ts'
 import { rememberLevelId } from './level-choice.ts'
 import { buyProfile, fetchProfile, readCachedProfile, type ProfileView } from './profile.ts'
 import { traitGlyph } from './traits.ts'
+import { createStashPanel, type StashPanel } from './stash-panel.ts'
 import { WeaponPreview } from './weapon-preview.ts'
 import {
   loadSavedSettings,
@@ -482,7 +483,7 @@ const DEPLOY_HANDOFF_MS = 860
 const LAUNCH_FLOOR_CAP = 4200
 const LAUNCH_REVEAL_CAP = 2600
 
-type PaneId = 'deploy' | 'hunter' | 'arsenal' | 'records' | 'keys' | 'settings'
+type PaneId = 'deploy' | 'hunter' | 'arsenal' | 'stash' | 'records' | 'keys' | 'settings'
 
 interface Disposable {
   dispose(): void
@@ -1000,6 +1001,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { id: 'deploy', cn: '出击', en: 'DEPLOY' },
   { id: 'hunter', cn: '猎人', en: 'HUNTER' },
   { id: 'arsenal', cn: '军械库', en: 'ARSENAL' },
+  { id: 'stash', cn: '仓库', en: 'STASH' },
   { id: 'records', cn: '传奇', en: 'RECORDS' },
   { id: 'keys', cn: '操作', en: 'CONTROLS' },
   { id: 'settings', cn: '设置', en: 'SETTINGS' },
@@ -1628,6 +1630,7 @@ export function createMenu(root: HTMLElement, options: MenuOptions): Menu {
       deploy: ['出击', 'DEPLOY'],
       hunter: ['庇护所', 'HIDEOUT'],
       arsenal: ['军械库', 'ARSENAL'],
+      stash: ['仓库', 'STASH'],
       records: ['传奇', 'RECORDS'],
       keys: ['操作', 'CONTROLS'],
       settings: ['设置', 'SETTINGS'],
@@ -3886,6 +3889,17 @@ function writeBuild(build: WeaponBuild): void {
     )
 
     const list = mk('div', 'dk-keys__list')
+    // 背包的 Tab 是固定键（不参与改键：它同时被浏览器的焦点切换占用，
+    // 让玩家改成别的键只会得到一个"按了没反应"的谜团）。放在列表末尾说明。
+    {
+      const line = mk('div', 'dk-key-row')
+      const label = mk('div', 'dk-key-row__label')
+      label.appendChild(mk('span', 'dk-key-row__cn', '背包'))
+      label.appendChild(mk('span', 'dk-key-row__en', 'INVENTORY'))
+      line.appendChild(label)
+      line.appendChild(mk('span', 'dk-key-btn', 'Tab'))
+      list.appendChild(line)
+    }
     for (const row of KEY_ROWS) {
       const line = mk('div', 'dk-key-row')
       const label = mk('div', 'dk-key-row__label')
@@ -4170,6 +4184,8 @@ function writeBuild(build: WeaponBuild): void {
 
   // ---------------------------------------------------------------- 分区切换
 
+  /** 仓库面板（懒建）：切到"仓库"页时 refresh 一次。 */
+  let stashPanel: StashPanel | null = null
   let activePane: PaneId = 'deploy'
   let backdrop: Backdrop | null = null
 
@@ -4182,6 +4198,8 @@ function writeBuild(build: WeaponBuild): void {
 
   function activatePane(id: PaneId): void {
     if (id === activePane) return
+    // 仓库是跨会话的账本：每次切进来都重新拉一次，刚撤离入库的东西能立刻看到。
+    if (id === 'stash') stashPanel?.refresh()
     cancelActiveKeyCapture()
     const previous = panes.get(activePane)
     const next = panes.get(id)
@@ -4228,6 +4246,20 @@ function writeBuild(build: WeaponBuild): void {
     if (target.classList.contains('is-entering')) target.classList.remove('is-entering')
   })
 
+  function buildStash(): void {
+    const pane = panes.get('stash')
+    if (!pane) return
+    const panel = mk('div', 'dk-panel')
+    const head = mk('div', 'dk-section-head')
+    head.appendChild(mk('h2', 'dk-section-head__cn', '仓库'))
+    head.appendChild(mk('span', 'dk-section-head__en', 'STASH'))
+    head.appendChild(mk('span', 'dk-section-head__rule'))
+    panel.appendChild(head)
+    stashPanel = createStashPanel()
+    panel.appendChild(stashPanel.el)
+    pane.appendChild(panel)
+  }
+
   // ---------------------------------------------------------------- 组装
 
   buildDeploy()
@@ -4236,6 +4268,7 @@ function writeBuild(build: WeaponBuild): void {
   buildRecords()
   buildKeys()
   buildSettings()
+  buildStash()
 
   const firstPane = panes.get('deploy')
   if (firstPane) firstPane.classList.add('is-active', 'is-entering')
@@ -4542,6 +4575,8 @@ function writeBuild(build: WeaponBuild): void {
         window.clearInterval(matchInfoTimer)
         matchInfoTimer = 0
       }
+      stashPanel?.dispose()
+      stashPanel = null
       if (partyTimer) {
         window.clearInterval(partyTimer)
         partyTimer = 0

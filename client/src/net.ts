@@ -21,6 +21,10 @@ import {
   encodeInputPacket,
   encodeLoadout,
   encodeSwitchSlot,
+  encodeInventoryAction,
+  decodeInventory,
+  type InventoryPacket,
+  type InventoryAction,
   Msg,
   type GameEvent,
   type LootPacket,
@@ -63,6 +67,8 @@ export interface NetHandlers {
   onLoot: (loot: LootPacket) => void
   /** 服务端发给本人的一句中文（'搜到 $86、怀表 ×1'）。 */
   onText: (text: string) => void
+  /** 背包全量（只在内容变化时到达）。 */
+  onInventory?: (packet: InventoryPacket) => void
   /** 全场昵称名单。加入/离开/改名时全量到达。 */
   onNames?: (entries: NameEntry[]) => void
   /** 个人结算：撤离/失败、战利品、金币收入。只发给本人。 */
@@ -263,6 +269,9 @@ export class Net {
           case Msg.Text:
             this.handlers?.onText(decodeText(buffer))
             break
+          case Msg.Inventory:
+            this.handlers?.onInventory?.(decodeInventory(buffer))
+            break
           case Msg.Names:
             this.handlers?.onNames?.(decodeNames(buffer))
             break
@@ -321,6 +330,18 @@ export class Net {
     const socket = this.socket
     if (!socket || socket.readyState !== WebSocket.OPEN) return
     socket.send(encodeSwitchSlot(slot))
+  }
+
+  /**
+   * 背包操作。
+   *
+   * 与输入包分开：拖拽是离散事务（整件搬过去或原样不动），混进每帧可重发的
+   * 输入会让"拖到一半松手"变成一串服务端要逐个裁决的中间态。
+   */
+  sendInventoryAction(action: InventoryAction): void {
+    const socket = this.socket
+    if (!socket || socket.readyState !== WebSocket.OPEN) return
+    socket.send(encodeInventoryAction(action))
   }
 
   /**

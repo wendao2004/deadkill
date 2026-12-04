@@ -30,6 +30,7 @@ import {
   decodeInputPacket,
   clampSelectionToOwned,
   decodeLoadout,
+  decodeInventoryAction,
   decodeSwitchSlot,
   encodeProfile,
   encodeWelcome,
@@ -37,7 +38,7 @@ import {
   type PlayerInput,
 } from '@dk/shared'
 
-import { ProfileStore, sanitizeProfileId } from './profile.ts'
+import { ProfileStore, parseStashAction, sanitizeProfileId } from './profile.ts'
 import { WorldRegistry, resolveLevelId } from './worlds.ts'
 
 export interface GameAuthResult {
@@ -139,6 +140,11 @@ export function registerGame(
   )
   const registry = new WorldRegistry(undefined, {
     onSettle: (userId, earned) => profiles.settle(userId, earned).coins,
+    // 进局带货 / 撤离入库：档案是唯一账本，World 只负责"背包里有什么"。
+    onRaidStart: (userId) => profiles.takePrep(userId),
+    onExtract: (userId, items) => {
+      profiles.depositItems(userId, items)
+    },
     maxActiveWorlds: envInt('DK_MAX_WORLDS', 2),
     rssLimitMb: envInt('DK_MAX_RSS_MB', 380),
   })
@@ -263,6 +269,43 @@ export function registerGame(
       return { ok: false as const, error: options.authenticate ? '未登录' : '档案 id 无效' }
     }
     return { ok: true as const, profile: profiles.view(id) }
+  })
+
+  /**
+   * 仓库：大厅里的整理、卖出、准备出击。
+   *
+   * 走 HTTP 而不是 WS：仓库只在大厅用，大厅本来就没连世界 WS。为它单独
+   * 开一条 WS 连接、再维护重连与心跳，成本远高于一次 POST。
+   */
+  app.get('/api/stash', async (request, reply) => {
+    const id = resolveProfileKey(request, (request.query as { profileId?: unknown }).profileId)
+    if (!id) {
+      reply.code(options.authenticate ? 401 : 400)
+      return { ok: false as const, error: options.authenticate ? '未登录' : '档案 id 无效' }
+    }
+    return { ok: true as const, coins: profiles.get(id).coins, stash: profiles.stashView(id) }
+  })
+
+  app.post('/api/stash', async (request, reply) => {
+    const body = (request.body ?? {}) as { profileId?: unknown; action?: unknown }
+    const id = resolveProfileKey(request, body.profileId)
+    if (!id) {
+      reply.code(options.authenticate ? 401 : 400)
+      return { ok: false as const, error: options.authenticate ? '未登录' : '档案 id 无效' }
+    }
+    const action = parseStashAction(body.action)
+    if (!action) {
+      reply.code(400)
+      return { ok: false as const, error: '非法仓库操作' }
+    }
+    const result = profiles.stashAction(id, action)
+    return {
+      ok: result.error === undefined,
+      error: result.error,
+      notice: result.notice,
+      coins: result.coins,
+      stash: result.stash,
+    }
   })
 
   app.post('/api/profile/buy', async (request, reply) => {
@@ -826,6 +869,17 @@ function handleConnection(
         )
       } catch {
         socket.close(4003, '选枪包解析失败')
+      }
+      return
+    }
+
+    // 背包操作：低频离散事务。移动/拆分/丢弃都以服务端那份容器为准，
+    // 客户端只发 uid 与目标坐标。
+    if (kind === Msg.InventoryAction) {
+      try {
+        world.applyInventoryAction(playerId, decodeInventoryAction(buffer))
+      } catch {
+        socket.close(4003, '背包操作解析失败')
       }
       return
     }
