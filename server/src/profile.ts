@@ -205,15 +205,24 @@ export class ProfileStore {
       nextItemUid: 1,
       updatedAt: Date.now(),
     }
-    // 新手仓库：两卷绷带、一盒子弹、一块怀表。空仓库会让玩家第一次打开
-    // 仓库时以为功能坏了；而给太多又会让"搜刮"失去意义。
+    this.seedStarterStash(profile)
+    return profile
+  }
+
+  /**
+   * 新手仓库：两卷绷带、一盒子弹、一块怀表。
+   *
+   * 空仓库会让玩家第一次打开仓库时以为功能坏了；给太多又会让"搜刮"失去意义。
+   * 老档案（升级前没存过 stash）在 load 时也走这里补一次 —— 不然老玩家打开
+   * 仓库看到一片空白，第一反应是"我的东西被吞了"。
+   */
+  private seedStarterStash(profile: Profile): void {
     for (const [key, count] of [['medkit_small', 2], ['ammo_45lc', 30], ['valuable_watch', 1]] as const) {
       const def = itemDefByKey(key)
       if (!def) continue
       const next = tryAddToContainer(profile.stash.grid, { uid: profile.nextItemUid++, def: def.id, count })
       if (next) profile.stash.grid = next
     }
-    return profile
   }
 
   view(id: string): ProfileView {
@@ -464,9 +473,9 @@ export class ProfileStore {
       for (const profile of raw.profiles ?? []) {
         const id = sanitizeProfileId(profile.id)
         if (!id) continue
+        const legacy = profile.stash === undefined
         const stash = sanitizeStash(profile.stash)
-        // 旧档没有仓库：补一个空的，而不是整份档案作废。
-        this.profiles.set(id, {
+        const restored: Profile = {
           id,
           coins: Math.max(0, Math.min(MAX_COINS, Math.round(profile.coins ?? STARTING_COINS))),
           traitOwned: (profile.traitOwned ?? 0) >>> 0,
@@ -475,7 +484,10 @@ export class ProfileStore {
           stash,
           nextItemUid: Math.max(1, Math.floor(Number(profile.nextItemUid) || 1)),
           updatedAt: profile.updatedAt ?? Date.now(),
-        })
+        }
+        // 旧档没有仓库：补一个新手仓库，而不是让老玩家面对一片空白。
+        if (legacy) this.seedStarterStash(restored)
+        this.profiles.set(id, restored)
       }
     } catch {
       // 损坏的档案文件不阻塞服务启动：从空档案开始，玩家最多丢一次本地进度。
