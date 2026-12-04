@@ -575,7 +575,14 @@ async function enter(config: MenuConfig, reconnecting = false): Promise<void> {
   prompt = createInteractPrompt()
   settlement = createSettlement()
   pause = createPauseOverlay({
-    onResume: () => setStatus(game?.lookHint() ?? '点击画面锁定鼠标'),
+    onResume: () => {
+      const current = game
+      if (!current) return
+      // 点击"继续"是一次真实手势：顺手把指针锁要回来。少了这一步，暂停层
+      // 关掉了但鼠标仍自由，视角只能在窗口范围内挪 —— 玩家会以为转向坏了。
+      // 锁成功就不提示（HUD 保持干净）；请求根本没发出去才给降级文案。
+      if (!current.requestPointerLock()) setStatus(current.lookHint())
+    },
     onQuit: () => {
       if (window.confirm('放弃本局会丢掉这一趟带出来的东西，确定吗？')) {
         exitToMenu('已放弃本局')
@@ -801,6 +808,12 @@ window.addEventListener('keydown', (event) => {
   if (event.code !== 'Escape' || event.repeat || !inGame) return
   // 结算卡自己处理 Esc（返回大厅），不要叠一个暂停层在它下面。
   if (document.querySelector('.dkov-settle.on') !== null) return
-  if (pause?.visible) pause.hide()
-  else pause?.show()
+  if (pause?.visible) {
+    pause.hide()
+    // Esc 也是真实按键手势。关掉暂停层就顺手把鼠标锁回来，否则玩家回到
+    // 局内仍是自由光标，视角被限制在窗口范围内。
+    game?.requestPointerLock()
+  } else {
+    pause?.show()
+  }
 })

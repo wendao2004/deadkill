@@ -611,7 +611,9 @@ export class Game {
       },
       (mode) => {
         // 指针锁不可用/被拒绝：输入层已自动降级，状态条要告诉玩家怎么转向。
-        if (mode === 'fallback') options.onStatus('移动鼠标转向 · 指针锁不可用')
+        // 丢了锁但环境支持过（canRelock）时，明确告诉玩家点画面能锁回来 ——
+        // 否则玩家会以为视角坏死了。
+        if (mode === 'fallback') options.onStatus('已释放鼠标 · 移动鼠标转向，点画面锁定')
       },
     )
     this.input.applySettings(this.settings)
@@ -800,7 +802,22 @@ export class Game {
 
   /** 进场/恢复时的转向提示。降级模式没有"点击锁定鼠标"这一步。 */
   lookHint(): string {
-    return this.input.fallbackLook ? '移动鼠标转向 · 指针锁不可用' : '点击画面锁定鼠标'
+    if (this.input.fallbackLook) {
+      return this.input.canRelock
+        ? '已释放鼠标 · 移动鼠标转向，点画面锁定'
+        : '移动鼠标转向 · 指针锁不可用'
+    }
+    return '点击画面锁定鼠标'
+  }
+
+  /**
+   * 把鼠标锁回来。必须在真实点击手势里调用（暂停层的"继续"按钮）。
+   *
+   * 去掉这一步就是这次 bug 的另一半：暂停层关掉了，但指针锁没恢复，
+   * 玩家回到游戏时鼠标在窗口里自由乱走，视角只能在小范围里挪。
+   */
+  requestPointerLock(): boolean {
+    return this.input.requestLock(true)
   }
 
   /**
@@ -995,6 +1012,9 @@ export class Game {
     // 视角每渲染帧推进一次，不等模拟步：高于 60Hz 的屏幕上，只在固定步里
     // 更新会让准星一跳一跳（玩家说的"枪不跟手"）。
     this.input.meleeMode = this.heldSlot === 2
+    // 无指针锁时补"边缘持续转向"：鼠标贴到画布边就继续转，否则视角会被
+    // 屏幕边界锁死在一个区间里。
+    this.input.tickLook(realDt)
     this.input.consumeLook()
     this.ctx.now = now
 
