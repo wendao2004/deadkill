@@ -1642,8 +1642,12 @@ export function createMenu(root: HTMLElement, options: MenuOptions): Menu {
 
   function buildShelterNav(): HTMLElement {
     const nav = mk('nav', 'dk-shelter-nav')
+    // 仓库必须是这里的第二项：局外仓库是「出击带货 / 撤离入库」的另一端，
+    // 藏进代码里没有入口等于整个仓库系统不存在。旧版只挂了四项，仓库页
+    // 只能靠 #dk-tab-stash 点到 —— 而导航列在沉浸态是隐藏的，玩家永远点不到。
     const entries: Array<[PaneId, string, string]> = [
       ['hunter', '猎人档案', 'HUNTER'],
+      ['stash', '仓库', 'STASH'],
       ['arsenal', '军械库', 'ARSENAL'],
       ['records', '传奇', 'RECORDS'],
       ['keys', '操作', 'CONTROLS'],
@@ -4317,7 +4321,10 @@ function writeBuild(build: WeaponBuild): void {
   }
 
   function hideAll(): void {
-    host.classList.remove('is-launching')
+    // 隐藏菜单时必须把"叠加层"状态一起摘掉：`is-onboarding` / `is-exited` 会让
+    // 内部浮层保持 display:flex，菜单虽然看不见了，浮层仍然全屏铺在游戏上面
+    // 吃掉每一次点击（QA 用 ?autostart 直接进局时就会踩到，表现为"点哪都没反应"）。
+    host.classList.remove('is-launching', 'is-onboarding', 'is-exited')
     host.classList.add('is-hidden')
     host.setAttribute('aria-hidden', 'true')
     root.classList.add('is-hidden')

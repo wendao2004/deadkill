@@ -502,10 +502,11 @@ export function createObjectiveHud(root: HTMLElement): ObjectiveHud {
   const outcomeAnims = new Set<Animation>()
   let bannerToken = 0
 
-  // 线索点倾角：预先用固定种子摇好，进游戏后不再算随机数。
+  // 线索点的"手作感"：黑白版里点不再旋转（那是墨点/菱形时代的做法），
+  // 改成高度略有参差的计数竖线 —— 固定种子摇好，进游戏后不再算随机数。
   const tiltRng = mulberry32(SEED_DOT_TILT)
-  const tilts: number[] = []
-  for (let i = 0; i < MAX_DOTS; i++) tilts.push((tiltRng() * 2 - 1) * 7)
+  const dotRise: number[] = []
+  for (let i = 0; i < MAX_DOTS; i++) dotRise.push(Math.round(tiltRng() * 3))
 
   // ---- 内部实现 ----
 
@@ -521,9 +522,8 @@ export function createObjectiveHud(root: HTMLElement): ObjectiveHud {
     if (total > have) {
       for (let i = have; i < total; i++) {
         const dot = el('span', 'dko-dot')
-        // 倾角写进内联 transform：CSS 里那条 rotate(45deg) 只是默认值。
-        // 动画全部落在伪元素上，所以这个 transform 从头到尾不会被覆盖。
-        dot.style.transform = 'rotate(' + (45 + (tilts[i] ?? 0)) + 'deg)'
+        // 只用高度做参差：旋转会让 2px 的竖线看起来像斜杠，反而更像"打勾"。
+        dot.style.height = 10 + (dotRise[i] ?? 0) + 'px'
         dotsRow.append(dot)
         dots.push(dot)
       }

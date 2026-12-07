@@ -26,13 +26,14 @@ import {
   findItemDeep,
   locate,
   moveItem,
+  packContainer,
   sanitizeContainer,
   sanitizeRaidInventory,
   splitItem,
   tryAddItem,
   weightOf,
 } from '../shared/src/inventory.ts'
-import { createGrid, itemDefByKey, type ItemInstance } from '../shared/src/items.ts'
+import { createGrid, itemDef, itemDefByKey, type ItemInstance } from '../shared/src/items.ts'
 
 const AMMO = itemDefByKey('ammo_45lc')!
 const MED = itemDefByKey('medkit_small')!
@@ -280,4 +281,70 @@ test('旋转占位：步枪竖放是 2×4，背包放得下', () => {
     assert.equal(after.x, 2)
   }
   assert.equal(RIFLE.w, 4)
+})
+
+/* ==========================================================================
+ * 一键整理
+ * ========================================================================== */
+
+test('整理：合并同类堆叠，数量守恒', () => {
+  const grid = createGrid(4, 4)
+  put(grid, 'ammo_45lc', 10, 0, 0)
+  put(grid, 'ammo_45lc', 12, 3, 3)
+  put(grid, 'ammo_45lc', 5, 1, 2)
+  const packed = packContainer(grid)
+  const ammo = packed.items.filter((entry) => itemDef(entry.item.def)?.key === 'ammo_45lc')
+  assert.equal(ammo.length, 1)
+  assert.equal(ammo[0]!.item.count, 27)
+})
+
+test('整理：超过单堆上限时拆成两堆，总量不变', () => {
+  const grid = createGrid(4, 4)
+  put(grid, 'ammo_45lc', 30, 0, 0)
+  put(grid, 'ammo_45lc', 30, 2, 2)
+  const packed = packContainer(grid)
+  const ammo = packed.items.filter((entry) => itemDef(entry.item.def)?.key === 'ammo_45lc')
+  assert.equal(ammo.length, 2)
+  assert.equal(
+    ammo.reduce((sum, entry) => sum + entry.item.count, 0),
+    60,
+  )
+  for (const entry of ammo) assert.ok(entry.item.count <= AMMO.stack)
+})
+
+test('整理：大件先落位，碎件填缝，一件都不能少', () => {
+  const grid = createGrid(4, 4)
+  // 碎件先散在左上角、大件甩到最下面一行：整理后枪必须回到 (0,0)，
+  // 而碎件要全部保留（面积从小到大依次填缝）。
+  put(grid, 'valuable_watch', 1, 0, 0)
+  put(grid, 'material_gear', 1, 1, 0)
+  put(grid, 'medkit_small', 1, 2, 1)
+  put(grid, 'weapon_winfield', 1, 0, 3)
+  const before = new Set(grid.items.map((entry) => entry.item.uid))
+  const packed = packContainer(grid)
+  assert.deepEqual(
+    new Set(packed.items.map((entry) => entry.item.uid)),
+    before,
+  )
+  const rifle = packed.items.find((entry) => itemDef(entry.item.def)?.key === 'weapon_winfield')!
+  assert.equal(rifle.x, 0)
+  assert.equal(rifle.y, 0)
+})
+
+test('整理：装不下的容器原样返回（宁可不动，也不能丢）', () => {
+  // 2×2 里塞一把 4×2 的枪：本来就非法，整理必须放弃而不是把它删掉
+  const grid = createGrid(2, 2)
+  put(grid, 'weapon_winfield', 1, 0, 0)
+  const packed = packContainer(grid)
+  assert.equal(packed, grid)
+  assert.equal(packed.items.length, 1)
+})
+
+test('整理：竖着放的 1×2 物品仍然能放下', () => {
+  const grid = createGrid(2, 2)
+  const item = inst('medkit_small')
+  grid.items.push({ item, x: 0, y: 0, rotated: true })
+  const packed = packContainer(grid)
+  assert.equal(packed.items.length, 1)
+  assert.equal(packed.items[0]!.item.uid, item.uid)
 })

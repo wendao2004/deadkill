@@ -56,12 +56,13 @@ test('背包包：首字节是 Msg.Inventory，长度前缀与实际长度一致
   assert.equal(view.getUint16(1, true), buffer.byteLength - 3)
 })
 
-test('背包操作：四种操作往返', () => {
+test('背包操作：五种操作往返', () => {
   const actions = [
     { op: 'move' as const, uid: 7, to: 'pockets' as const, x: 3, y: 0, rotated: true },
     { op: 'split' as const, uid: 7, count: 10 },
     { op: 'drop' as const, uid: 8 },
     { op: 'use' as const, uid: 9 },
+    { op: 'pack' as const },
   ]
   for (const action of actions) {
     assert.deepEqual(decodeInventoryAction(encodeInventoryAction(action)), action)

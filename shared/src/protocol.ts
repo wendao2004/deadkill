@@ -1575,6 +1575,8 @@ export type InventoryAction =
   | { op: 'split'; uid: number; count: number }
   | { op: 'drop'; uid: number }
   | { op: 'use'; uid: number }
+  /** 一键整理：合并堆叠 + 大件优先 + 左上角压紧（作用于口袋与背包）。 */
+  | { op: 'pack' }
 
 /**
  * JSON 负载上限（字节）。
@@ -1646,9 +1648,11 @@ export function encodeInventoryAction(action: InventoryAction): ArrayBuffer {
 export function decodeInventoryAction(buffer: ArrayBuffer): InventoryAction {
   const raw = decodeJsonPayload(buffer, Msg.InventoryAction) as Record<string, unknown> | null
   if (!raw || typeof raw !== 'object') throw new Error('操作包为空')
+  const op = raw.op
+  // 整理不需要 uid：在 uid 校验之前分流，否则合法请求会因为缺 uid 被拒。
+  if (op === 'pack') return { op: 'pack' }
   const uid = toPositiveInt(raw.uid)
   if (uid === null) throw new Error('uid 非法')
-  const op = raw.op
   if (op === 'move') {
     const to = raw.to === 'pockets' ? 'pockets' : raw.to === 'backpack' ? 'backpack' : null
     if (!to) throw new Error('目标容器非法')

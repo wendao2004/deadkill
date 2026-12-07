@@ -23,7 +23,7 @@
   pointer-events: none;
   /* 兜底字体：index.html 若还没定义变量也不会退回浏览器默认衬线 */
   font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif);
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   /* 整层只做一次隔离：让内部的 z-index 不外溢，也不会跟 #hud 打架 */
   isolation: isolate;
 }
@@ -50,8 +50,8 @@
 #bandages {
   min-width: 86px;
   padding: 4px 8px 5px;
-  border-left: 2px solid rgba(216, 207, 186, 0.42);
-  background: linear-gradient(90deg, rgba(12, 11, 10, 0.68), transparent);
+  border-left: 2px solid rgba(207, 207, 207, 0.42);
+  background: linear-gradient(90deg, rgba(17, 17, 17, 0.68), transparent);
 }
 #hp, #ammo {
   display: flex;
@@ -68,7 +68,7 @@
 #ammo { font-size: clamp(40px, 5vw, 68px); transform: none; }
 #reserve {
   padding: 5px 0 6px 9px;
-  border-left: 1px solid rgba(216, 207, 186, 0.28);
+  border-left: 1px solid rgba(207, 207, 207, 0.28);
   color: var(--bone);
 }
 #debug {
@@ -90,9 +90,9 @@
   padding: 4px 10px;
   border-left-width: 2px;
   font-size: 11px;
-  background: linear-gradient(90deg, rgba(12, 11, 10, 0.72), transparent);
+  background: linear-gradient(90deg, rgba(17, 17, 17, 0.72), transparent);
 }
-.hud-ammo { padding: 4px 10px 2px; background: linear-gradient(270deg, rgba(12, 11, 10, 0.72), transparent); }
+.hud-ammo { padding: 4px 10px 2px; background: linear-gradient(270deg, rgba(17, 17, 17, 0.72), transparent); }
 /* 带镜开镜时只压掉装饰层；血量与弹药是活命信息，任何情况下都必须可见。 */
 body.dk-scoped #vignette,
 body.dk-scoped #grain { opacity: 0; }
@@ -150,11 +150,11 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  background: var(--amber, #d99a4a);
-  color: var(--ink, #0c0b0a);
-  border: 2px solid var(--ink, #0c0b0a);
+  background: var(--amber, #a2a2a2);
+  color: var(--ink, #111111);
+  border: 2px solid var(--ink, #111111);
   /* 0 blur 的硬投影，就是 ink.ts 里那套"纸片叠纸片"的观感 */
-  box-shadow: 3px 3px 0 0 rgba(12, 11, 10, 0.85);
+  box-shadow: 3px 3px 0 0 rgba(17, 17, 17, 0.85);
   /* 略带歪斜，手贴上去的标签不会正 */
   transform: rotate(-1.2deg);
 }
@@ -164,13 +164,13 @@ body.dk-scoped #sightdot { opacity: 0; }
 }
 
 .dko-flag--lair {
-  background: var(--amber, #d99a4a);
+  background: var(--amber, #a2a2a2);
 }
 
 /* 赏金在逃：血红色 + 呼吸。呼吸只动 opacity，不动位移，避免和文字一起抖。 */
 .dko-flag--carrier {
-  background: var(--blood, #7d2b22);
-  color: var(--bone, #d8cfba);
+  background: var(--blood, #3c3c3c);
+  color: var(--bone, #cfcfcf);
   transform: rotate(1.4deg);
 }
 
@@ -195,16 +195,16 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-family: var(--font-display, 'Arial Black', Impact, sans-serif);
   font-size: 17px;
   letter-spacing: 0.16em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   /* 描边 + 硬投影，与横幅同一套"油墨压印"处理。
      这一行只有 17px，1px 描边会把 1px 宽的竖笔画从两侧同时吃掉、整句糊成
      一团深灰（0 号字号的时钟是 30px/2.5px，比例完全不同，不能照抄）。所以
      描边减到 0.55px，轮廓交给两层 0 blur 的硬投影 —— 顺带把原来那层
      3px 模糊拉回文件头"零模糊"的规矩。 */
-  -webkit-text-stroke: 0.55px var(--ink, #0c0b0a);
+  -webkit-text-stroke: 0.55px var(--ink, #111111);
   text-shadow:
-    1px 1px 0 rgba(12, 11, 10, 0.95),
-    2px 2px 0 rgba(12, 11, 10, 0.85);
+    1px 1px 0 rgba(17, 17, 17, 0.95),
+    2px 2px 0 rgba(17, 17, 17, 0.85);
 }
 
 .dko-clues-count {
@@ -213,11 +213,11 @@ body.dk-scoped #sightdot { opacity: 0; }
   /* 等宽数字：0/3 → 1/3 时后面的点阵不会被推着走 */
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
   /* 同上：13px 的字配 1.5px 描边 = 笔画被整根吃掉，"0/3" 糊成一团墨块。
      描边只留 0.6px，轮廓靠 0 blur 的硬投影。 */
-  -webkit-text-stroke: 0.6px var(--ink, #0c0b0a);
-  text-shadow: 1px 1px 0 rgba(12, 11, 10, 0.95);
+  -webkit-text-stroke: 0.6px var(--ink, #111111);
+  text-shadow: 1px 1px 0 rgba(17, 17, 17, 0.95);
 }
 
 .dko-dots {
@@ -239,15 +239,15 @@ body.dk-scoped #sightdot { opacity: 0; }
   height: 11px;
   transform: rotate(45deg);
   background: transparent;
-  border: 2px solid var(--ash, #8d8578);
+  border: 2px solid var(--ash, #868686);
   /* 未找到：空心 + ash 描边，比实心更"待办" */
-  box-shadow: 0 0 0 1px rgba(12, 11, 10, 0.55);
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.55);
   transition: background-color 140ms linear, border-color 140ms linear;
 }
 
 .dko-dot.is-found {
-  background: var(--amber, #d99a4a);
-  border-color: var(--ink, #0c0b0a);
+  background: var(--amber, #a2a2a2);
+  border-color: var(--ink, #111111);
 }
 
 /* "墨点溅开"：一次性的关键帧。挂在伪元素上而不是元素自身，
@@ -257,13 +257,13 @@ body.dk-scoped #sightdot { opacity: 0; }
   content: '';
   position: absolute;
   inset: -4px;
-  background: var(--amber, #d99a4a);
+  background: var(--amber, #a2a2a2);
   /* 不规则墨点：三块硬边径向渐变的并集，比圆形更像甩上去的墨 */
   background:
-    radial-gradient(circle at 30% 42%, var(--amber, #d99a4a) 0 46%, transparent 47%),
-    radial-gradient(circle at 68% 34%, var(--amber, #d99a4a) 0 30%, transparent 31%),
-    radial-gradient(circle at 62% 70%, var(--amber, #d99a4a) 0 34%, transparent 35%),
-    radial-gradient(circle at 22% 72%, var(--amber, #d99a4a) 0 18%, transparent 19%);
+    radial-gradient(circle at 30% 42%, var(--amber, #a2a2a2) 0 46%, transparent 47%),
+    radial-gradient(circle at 68% 34%, var(--amber, #a2a2a2) 0 30%, transparent 31%),
+    radial-gradient(circle at 62% 70%, var(--amber, #a2a2a2) 0 34%, transparent 35%),
+    radial-gradient(circle at 22% 72%, var(--amber, #a2a2a2) 0 18%, transparent 19%);
   opacity: 0;
   transform: scale(0.2) rotate(-15deg);
   pointer-events: none;
@@ -284,8 +284,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   /* 计时器后面垫一层脏纸：不加的话亮天空背景下数字会糊掉 */
   padding: 3px 16px 6px;
   background:
-    repeating-linear-gradient(45deg, rgba(12, 11, 10, 0.16) 0 1px, transparent 1px 4px),
-    radial-gradient(ellipse at 50% 40%, rgba(12, 11, 10, 0.62) 0 62%, rgba(12, 11, 10, 0) 72%);
+    repeating-linear-gradient(45deg, rgba(17, 17, 17, 0.16) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 40%, rgba(17, 17, 17, 0.62) 0 62%, rgba(17, 17, 17, 0) 72%);
 }
 
 .dko-clock-num {
@@ -294,9 +294,9 @@ body.dk-scoped #sightdot { opacity: 0; }
   line-height: 1;
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
-  color: var(--bone, #d8cfba);
-  -webkit-text-stroke: 2.5px var(--ink, #0c0b0a);
-  text-shadow: 3px 3px 0 rgba(12, 11, 10, 0.92);
+  color: var(--bone, #cfcfcf);
+  -webkit-text-stroke: 2.5px var(--ink, #111111);
+  text-shadow: 3px 3px 0 rgba(17, 17, 17, 0.92);
 }
 
 .dko-clock-sub {
@@ -305,7 +305,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   letter-spacing: 0.42em;
   /* 字距把最后一个字也推开，手动左移半格让它视觉居中 */
   margin-right: -0.42em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 /* 顶部罗盘：固定宽度的窗口，只显示前方 180°。
@@ -319,10 +319,10 @@ body.dk-scoped #sightdot { opacity: 0; }
   transform: translateX(-50%);
   overflow: hidden;
   background:
-    linear-gradient(to bottom, rgba(12, 11, 10, 0.62), rgba(12, 11, 10, 0.22)),
-    repeating-linear-gradient(90deg, rgba(216, 207, 186, 0.06) 0 1px, transparent 1px 20px);
-  border-top: 1px solid rgba(216, 207, 186, 0.16);
-  border-bottom: 1px solid rgba(216, 207, 186, 0.16);
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.62), rgba(17, 17, 17, 0.22)),
+    repeating-linear-gradient(90deg, rgba(207, 207, 207, 0.06) 0 1px, transparent 1px 20px);
+  border-top: 1px solid rgba(207, 207, 207, 0.16);
+  border-bottom: 1px solid rgba(207, 207, 207, 0.16);
 }
 
 .dko-compass-label {
@@ -332,8 +332,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-family: var(--font-mono, monospace);
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: var(--ash, #8d8578);
-  text-shadow: 1px 1px 0 rgba(12, 11, 10, 0.9);
+  color: var(--ash, #868686);
+  text-shadow: 1px 1px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-compass-pip {
@@ -344,15 +344,15 @@ body.dk-scoped #sightdot { opacity: 0; }
   height: 6px;
   margin-left: -3px;
   transform: rotate(45deg);
-  border: 1px solid rgba(12, 11, 10, 0.9);
-  box-shadow: 1px 1px 0 rgba(12, 11, 10, 0.6);
+  border: 1px solid rgba(17, 17, 17, 0.9);
+  box-shadow: 1px 1px 0 rgba(17, 17, 17, 0.6);
 }
 
-.dko-compass-pip--clue { background: var(--amber, #d99a4a); }
-.dko-compass-pip--lair { background: #9bb36a; }
-.dko-compass-pip--extract { background: var(--bone, #d8cfba); }
+.dko-compass-pip--clue { background: var(--amber, #a2a2a2); }
+.dko-compass-pip--lair { background: #a9a9a9; }
+.dko-compass-pip--extract { background: var(--bone, #cfcfcf); }
 /* 补给空投：琥珀色，和事件横幅同一个强调色 */
-.dko-compass-pip--event { background: var(--amber, #d99a4a); box-shadow: 0 0 6px rgba(217, 154, 74, 0.8); }
+.dko-compass-pip--event { background: var(--amber, #a2a2a2); box-shadow: 0 0 6px rgba(162, 162, 162, 0.8); }
 
 .dko-compass-center {
   position: absolute;
@@ -363,8 +363,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   margin-left: -4px;
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
-  border-top: 6px solid var(--amber, #d99a4a);
-  filter: drop-shadow(1px 1px 0 rgba(12, 11, 10, 0.8));
+  border-top: 6px solid var(--amber, #a2a2a2);
+  filter: drop-shadow(1px 1px 0 rgba(17, 17, 17, 0.8));
 }
 
 /* 携带赏金后的撤离点方位：三行，贴在计时器下方。
@@ -379,9 +379,9 @@ body.dk-scoped #sightdot { opacity: 0; }
   gap: 2px;
   min-width: 172px;
   padding: 6px 12px 7px;
-  background: linear-gradient(to bottom, rgba(12, 11, 10, 0.72), rgba(12, 11, 10, 0.5));
-  border-left: 2px solid var(--amber, #d99a4a);
-  box-shadow: 3px 3px 0 rgba(12, 11, 10, 0.55);
+  background: linear-gradient(to bottom, rgba(17, 17, 17, 0.72), rgba(17, 17, 17, 0.5));
+  border-left: 2px solid var(--amber, #a2a2a2);
+  box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.55);
 }
 
 .dko-bearing.is-on { display: flex; }
@@ -393,25 +393,25 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-size: 12px;
   letter-spacing: 0.08em;
   line-height: 1.35;
-  color: var(--bone, #d8cfba);
-  text-shadow: 1px 1px 0 rgba(12, 11, 10, 0.9);
+  color: var(--bone, #cfcfcf);
+  text-shadow: 1px 1px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-bearing-name {
   flex: 1;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
   white-space: nowrap;
 }
 
 .dko-bearing-dist {
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
   font-variant-numeric: tabular-nums;
 }
 
 .dko-bearing-arrow {
   width: 14px;
   text-align: center;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
   font-size: 14px;
 }
 
@@ -419,16 +419,16 @@ body.dk-scoped #sightdot { opacity: 0; }
    脉冲只动 opacity（合成器属性），不去动画 color —— 颜色动画会让这段文字
    每秒重绘一次，虽然量小，但没有理由为它付钱。 */
 .dko-clock.is-critical .dko-clock-num {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   /* 血字在黑描边上几乎看不见，所以加一层"骨白内衬"把字心提亮 */
   text-shadow:
-    0 0 0 var(--bone, #d8cfba),
-    3px 3px 0 rgba(12, 11, 10, 0.92);
+    0 0 0 var(--bone, #cfcfcf),
+    3px 3px 0 rgba(17, 17, 17, 0.92);
   animation: dko-pulse 1.5s ease-in-out infinite;
 }
 
 .dko-clock.is-critical .dko-clock-sub {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   animation: dko-pulse 1.5s ease-in-out infinite;
 }
 
@@ -448,8 +448,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   /* 黑纱：横幅压在一场枪战画面上，没有底衬文字会被火光冲掉 */
   padding: 8px 46px 10px;
   background:
-    repeating-linear-gradient(-38deg, rgba(216, 207, 186, 0.05) 0 2px, transparent 2px 6px),
-    linear-gradient(90deg, rgba(12, 11, 10, 0) 0, rgba(12, 11, 10, 0.82) 12%, rgba(12, 11, 10, 0.82) 88%, rgba(12, 11, 10, 0) 100%);
+    repeating-linear-gradient(-38deg, rgba(207, 207, 207, 0.05) 0 2px, transparent 2px 6px),
+    linear-gradient(90deg, rgba(17, 17, 17, 0) 0, rgba(17, 17, 17, 0.82) 12%, rgba(17, 17, 17, 0.82) 88%, rgba(17, 17, 17, 0) 100%);
 }
 
 .dko-banner-title {
@@ -461,9 +461,9 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-weight: 900;
   letter-spacing: 0.1em;
   /* 契约点名的 -webkit-text-stroke 墨边。3px 在 44px 字上正好是"手绘勾边" */
-  -webkit-text-stroke: 3px var(--ink, #0c0b0a);
-  color: var(--amber, #d99a4a);
-  text-shadow: 4px 4px 0 rgba(12, 11, 10, 0.9);
+  -webkit-text-stroke: 3px var(--ink, #111111);
+  color: var(--amber, #a2a2a2);
+  text-shadow: 4px 4px 0 rgba(17, 17, 17, 0.9);
   /* 字距多出的一格在右边，补掉让重影和主字对齐 */
   margin-right: -0.1em;
 }
@@ -484,13 +484,13 @@ body.dk-scoped #sightdot { opacity: 0; }
 }
 
 .dko-banner-title::before {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   transform: translate(-3px, -2px);
   opacity: 0.9;
 }
 
 .dko-banner-title::after {
-  color: var(--bile, #9aa845);
+  color: var(--bile, #9e9e9e);
   transform: translate(3px, 2px);
   opacity: 0.75;
 }
@@ -502,22 +502,22 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-size: 15px;
   letter-spacing: 0.3em;
   margin-right: -0.3em;
-  color: var(--ash, #8d8578);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  color: var(--ash, #868686);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-banner--amber .dko-banner-title {
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 .dko-banner--blood .dko-banner-title {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   /* 血字在暗底上太沉，把内衬提到骨白 */
-  text-shadow: 0 0 0 var(--bone, #d8cfba), 4px 4px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 0 0 0 var(--bone, #cfcfcf), 4px 4px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-banner--bile .dko-banner-title {
-  color: var(--bile, #9aa845);
+  color: var(--bile, #9e9e9e);
 }
 
 /* ---------------------------------------------------------------- 放逐进度 */
@@ -552,16 +552,16 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-family: var(--font-display, 'Arial Black', Impact, sans-serif);
   font-size: 13px;
   letter-spacing: 0.34em;
-  color: var(--amber, #d99a4a);
-  -webkit-text-stroke: 1.5px var(--ink, #0c0b0a);
+  color: var(--amber, #a2a2a2);
+  -webkit-text-stroke: 1.5px var(--ink, #111111);
 }
 
 .dko-banish-pct {
   font-family: var(--font-mono, 'Courier New', monospace);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--bone, #d8cfba);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  color: var(--bone, #cfcfcf);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-banish-track {
@@ -569,12 +569,12 @@ body.dk-scoped #sightdot { opacity: 0; }
   height: 12px;
   /* 底槽：暗 + 斜向排线，和 ink.ts 在 3D 材质上打的排线是同一套语汇 */
   background:
-    repeating-linear-gradient(45deg, rgba(141, 133, 120, 0.22) 0 1px, transparent 1px 5px),
-    var(--ink, #0c0b0a);
-  border: 2px solid var(--ink, #0c0b0a);
+    repeating-linear-gradient(45deg, rgba(134, 134, 134, 0.22) 0 1px, transparent 1px 5px),
+    var(--ink, #111111);
+  border: 2px solid var(--ink, #111111);
   box-shadow:
-    inset 0 0 0 1px rgba(141, 133, 120, 0.35),
-    3px 3px 0 0 rgba(12, 11, 10, 0.85);
+    inset 0 0 0 1px rgba(134, 134, 134, 0.35),
+    3px 3px 0 0 rgba(17, 17, 17, 0.85);
   /* 溢出裁掉：燃烧头与火星必须被槽体夹住，否则会飞出去 */
   overflow: hidden;
 }
@@ -585,7 +585,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   width: 0%;
   /* 宽度由 JS 写成百分比字符串，渐变本身按 100% 铺满再被父级裁掉，
      这样进度变化时不用重建 background-image（那才是分配大户） */
-  background: linear-gradient(90deg, var(--blood, #7d2b22) 0, var(--amber, #d99a4a) 62%, #f0c07a 100%);
+  background: linear-gradient(90deg, var(--blood, #3c3c3c) 0, var(--amber, #a2a2a2) 62%, #c5c5c5 100%);
   transition: width 120ms linear;
 }
 
@@ -597,7 +597,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   top: -3px;
   bottom: -3px;
   width: 10px;
-  background: radial-gradient(ellipse at 100% 50%, #fff3d0 0 26%, var(--amber, #d99a4a) 46%, transparent 74%);
+  background: radial-gradient(ellipse at 100% 50%, #f3f3f3 0 26%, var(--amber, #a2a2a2) 46%, transparent 74%);
   animation: dko-flicker 260ms steps(3, end) infinite alternate;
 }
 
@@ -610,11 +610,11 @@ body.dk-scoped #sightdot { opacity: 0; }
   position: absolute;
   inset: -8px 0 -8px;
   background:
-    radial-gradient(circle at 12% 78%, #ffd89a 0 0.9px, transparent 1.6px),
-    radial-gradient(circle at 34% 62%, #ffb85e 0 0.7px, transparent 1.4px),
-    radial-gradient(circle at 58% 84%, #fff0c8 0 1px, transparent 1.7px),
-    radial-gradient(circle at 74% 58%, #ffb85e 0 0.6px, transparent 1.3px),
-    radial-gradient(circle at 88% 74%, #ffd89a 0 0.8px, transparent 1.5px);
+    radial-gradient(circle at 12% 78%, #dcdcdc 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 34% 62%, #c1c1c1 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 58% 84%, #f0f0f0 0 1px, transparent 1.7px),
+    radial-gradient(circle at 74% 58%, #c1c1c1 0 0.6px, transparent 1.3px),
+    radial-gradient(circle at 88% 74%, #dcdcdc 0 0.8px, transparent 1.5px);
   animation: dko-embers 1.6s steps(4, end) infinite;
 }
 
@@ -645,7 +645,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   height: 92px;
   border-radius: 50%;
   /* 底盘：环内是暗的，中央的百分比才读得出来 */
-  background: radial-gradient(circle at 50% 50%, rgba(12, 11, 10, 0.78) 0 66%, rgba(12, 11, 10, 0.28) 67% 100%);
+  background: radial-gradient(circle at 50% 50%, rgba(17, 17, 17, 0.78) 0 66%, rgba(17, 17, 17, 0.28) 67% 100%);
   /* 契约要求的默认值：JS 第一次写 --dkp 之前，conic-gradient 必须语法有效 */
   --dkp: 0%;
   /* 只动 filter 会重绘，所以环本身不加循环动画；脉冲交给父级透明度过渡 */
@@ -663,11 +663,11 @@ body.dk-scoped #sightdot { opacity: 0; }
   border-radius: 50%;
   background: conic-gradient(
     from -90deg,
-    var(--amber, #d99a4a) 0 var(--dkp),
-    rgba(141, 133, 120, 0.32) var(--dkp) 100%
+    var(--amber, #a2a2a2) 0 var(--dkp),
+    rgba(134, 134, 134, 0.32) var(--dkp) 100%
   );
-  -webkit-mask: radial-gradient(closest-side, transparent 67%, #000 68%);
-  mask: radial-gradient(closest-side, transparent 67%, #000 68%);
+  -webkit-mask: radial-gradient(closest-side, transparent 67%, #060606 68%);
+  mask: radial-gradient(closest-side, transparent 67%, #060606 68%);
 }
 
 /* 外圈墨边：贴着一圈 2px 的硬描边，环才不是个"Web 进度条" */
@@ -676,8 +676,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   position: absolute;
   inset: -2px;
   border-radius: 50%;
-  border: 2px solid var(--ink, #0c0b0a);
-  box-shadow: 0 0 0 1px rgba(141, 133, 120, 0.4);
+  border: 2px solid var(--ink, #111111);
+  box-shadow: 0 0 0 1px rgba(134, 134, 134, 0.4);
 }
 
 .dko-extract-pct {
@@ -689,8 +689,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-family: var(--font-mono, 'Courier New', monospace);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
-  color: var(--bone, #d8cfba);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  color: var(--bone, #cfcfcf);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-extract-text {
@@ -701,9 +701,9 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-family: var(--font-display, 'Arial Black', Impact, sans-serif);
   font-size: 21px;
   letter-spacing: 0.08em;
-  color: var(--bile, #9aa845);
-  -webkit-text-stroke: 2px var(--ink, #0c0b0a);
-  text-shadow: 3px 3px 0 rgba(12, 11, 10, 0.9);
+  color: var(--bile, #9e9e9e);
+  -webkit-text-stroke: 2px var(--ink, #111111);
+  text-shadow: 3px 3px 0 rgba(17, 17, 17, 0.9);
   /* 撤离点名可能是一句长地名，超过就省略，不许把环挤歪 */
   max-width: 240px;
   overflow: hidden;
@@ -716,7 +716,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   font-size: 11px;
   letter-spacing: 0.36em;
   margin-right: -0.36em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 /* ---------------------------------------------------------------- 收场演出 */
@@ -752,11 +752,11 @@ body.dk-scoped #sightdot { opacity: 0; }
 
 .dko-outcome.is-escaped .dko-outcome-splash {
   /* 金色赏金：直接吃 amber，不另调色 —— 全 HUD 的金色只有一个来源。 */
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 .dko-outcome.is-dead .dko-outcome-splash {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
 }
 
 .dko-outcome-mark {
@@ -768,8 +768,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   letter-spacing: 0.12em;
   margin-right: -0.12em;
   opacity: 0;
-  -webkit-text-stroke: 4px var(--ink, #0c0b0a);
-  text-shadow: 6px 6px 0 rgba(12, 11, 10, 0.9);
+  -webkit-text-stroke: 4px var(--ink, #111111);
+  text-shadow: 6px 6px 0 rgba(17, 17, 17, 0.9);
 }
 
 /* 收场大字同样套一层双色错版：和阶段横幅共用一套"印刷套偏"的语汇 */
@@ -785,25 +785,25 @@ body.dk-scoped #sightdot { opacity: 0; }
 }
 
 .dko-outcome-mark::before {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   transform: translate(-4px, -3px);
   opacity: 0.9;
 }
 
 .dko-outcome-mark::after {
-  color: var(--bile, #9aa845);
+  color: var(--bile, #9e9e9e);
   transform: translate(4px, 3px);
   opacity: 0.7;
 }
 
 .dko-outcome.is-escaped .dko-outcome-mark {
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 .dko-outcome.is-dead .dko-outcome-mark {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   /* 血字压在血墨团上会糊成一坨，用骨白内衬把字心挑出来 */
-  text-shadow: 0 0 0 var(--bone, #d8cfba), 6px 6px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 0 0 0 var(--bone, #cfcfcf), 6px 6px 0 rgba(17, 17, 17, 0.9);
 }
 
 /* ---------------------------------------------------------------- 关键帧 */
@@ -927,8 +927,8 @@ body.dk-scoped #sightdot { opacity: 0; }
   /* 纸纹理：网点 + 斜线，和 index.html 里 #grain 的配方同源。
      幕这里不做混合模式 —— 幕要"实"，混合会让底下的画面透上来。 */
   background-image:
-    radial-gradient(circle at 50% 50%, rgba(216, 207, 186, 0.05) 1px, transparent 1.3px),
-    repeating-linear-gradient(-38deg, rgba(216, 207, 186, 0.035) 0 2px, transparent 2px 7px);
+    radial-gradient(circle at 50% 50%, rgba(207, 207, 207, 0.05) 1px, transparent 1.3px),
+    repeating-linear-gradient(-38deg, rgba(207, 207, 207, 0.035) 0 2px, transparent 2px 7px);
   background-size: 6px 6px, auto;
   transform: translate3d(0, 0, 0);
   will-change: transform;
@@ -941,7 +941,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   left: 0;
   right: 0;
   height: 60%;
-  box-shadow: inset 0 -3px 0 rgba(216, 207, 186, 0.1);
+  box-shadow: inset 0 -3px 0 rgba(207, 207, 207, 0.1);
 }
 
 .dko-curtain-panel--bottom {
@@ -949,7 +949,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   left: 0;
   right: 0;
   height: 60%;
-  box-shadow: inset 0 3px 0 rgba(216, 207, 186, 0.1);
+  box-shadow: inset 0 3px 0 rgba(207, 207, 207, 0.1);
 }
 
 .dko-curtain-panel--left {
@@ -957,7 +957,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   bottom: 0;
   left: 0;
   width: 60%;
-  box-shadow: inset -3px 0 0 rgba(216, 207, 186, 0.1);
+  box-shadow: inset -3px 0 0 rgba(207, 207, 207, 0.1);
 }
 
 .dko-curtain-panel--right {
@@ -965,7 +965,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   bottom: 0;
   right: 0;
   width: 60%;
-  box-shadow: inset 3px 0 0 rgba(216, 207, 186, 0.1);
+  box-shadow: inset 3px 0 0 rgba(207, 207, 207, 0.1);
 }
 
 /* 墨团：几团硬边圆（色标在 92% 处直接跳到透明，没有过渡）拼成泼溅。
@@ -1003,12 +1003,12 @@ body.dk-scoped #sightdot { opacity: 0; }
   transform: translate(-50%, -50%);
   will-change: transform, opacity;
   background-image:
-    repeating-linear-gradient(-38deg, rgba(216, 207, 186, 0.05) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-38deg, rgba(207, 207, 207, 0.05) 0 2px, transparent 2px 6px),
     linear-gradient(
       90deg,
       transparent 0,
-      rgba(12, 11, 10, 0.9) 14%,
-      rgba(12, 11, 10, 0.9) 86%,
+      rgba(17, 17, 17, 0.9) 14%,
+      rgba(17, 17, 17, 0.9) 86%,
       transparent 100%
     );
 }
@@ -1024,7 +1024,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   letter-spacing: 0.12em;
   color: var(--dko-tone);
   -webkit-text-stroke: 3px var(--ink);
-  text-shadow: 5px 5px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 5px 5px 0 rgba(17, 17, 17, 0.9);
 }
 
 /* 错版重影：用 attr(data-text) 复制一份，DOM 里文本只写一次 */
@@ -1039,7 +1039,7 @@ body.dk-scoped #sightdot { opacity: 0; }
 }
 
 .dko-curtain-title::before {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   transform: translate(-4px, 3px);
 }
 
@@ -1057,7 +1057,7 @@ body.dk-scoped #sightdot { opacity: 0; }
   letter-spacing: 0.32em;
   color: var(--bone);
   opacity: 0.84;
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 /* ---------------------------------------------------------------- 武器槽位 */
@@ -1085,9 +1085,9 @@ body.dk-scoped #sightdot { opacity: 0; }
   justify-content: center;
   min-width: 34px;
   padding: 3px 7px 4px;
-  background: rgba(12, 11, 10, 0.74);
+  background: rgba(17, 17, 17, 0.74);
   border: 2px solid var(--ink);
-  box-shadow: 3px 3px 0 rgba(12, 11, 10, 0.72);
+  box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.72);
   color: var(--ash);
   transform: rotate(-1deg);
   will-change: transform;
@@ -1111,11 +1111,11 @@ body.dk-scoped #sightdot { opacity: 0; }
 /* 当前槽：整格翻成琥珀底 + 墨字。硬切、不渐变 —— 90 年代 UI 没有过渡帧。 */
 .dko-slot.is-active {
   background: var(--amber);
-  box-shadow: 3px 3px 0 rgba(12, 11, 10, 0.92);
+  box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.92);
 }
 
 .dko-slot.is-active .dko-slot-name {
-  color: rgba(12, 11, 10, 0.66);
+  color: rgba(17, 17, 17, 0.66);
 }
 
 .dko-slot.is-active .dko-slot-num {
@@ -1182,8 +1182,8 @@ body.dk-scoped #sightdot { opacity: 0; }
 
 /* ---------------------------------------------------------------- 死亡层 */
 
-/* 这两层必须是 body 的直接子节点，不能放进 .dko / #dead：
-   mix-blend-mode 只跟"同一个层叠上下文里的下层"混合，而 .dko / #dead 都带
+/* 这两层必须是 body 的直接子节点，不能放进 .dko / #e5e5e5dd：
+   mix-blend-mode 只跟"同一个层叠上下文里的下层"混合，而 .dko / #e5e5e5dd 都带
    position + z-index，会把混合隔离在自己那一组里 —— 结果是屏幕上多一块
    灰色板子，而不是把画面变灰。 */
 .dko-death-wash {
@@ -1254,10 +1254,10 @@ body:has(> .dko-death-ui.is-on) #crosshair {
     radial-gradient(
       ellipse at 50% 50%,
       transparent 40%,
-      rgba(125, 43, 34, 0.45) 76%,
-      rgba(52, 10, 7, 0.9) 100%
+      rgba(60, 60, 60, 0.45) 76%,
+      rgba(25, 25, 25, 0.9) 100%
     ),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 4px);
+    repeating-linear-gradient(0deg, rgba(6, 6, 6, 0.12) 0 2px, transparent 2px 4px);
 }
 
 .dko-death-card {
@@ -1276,9 +1276,9 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-weight: 900;
   line-height: 1;
   letter-spacing: 0.18em;
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
   -webkit-text-stroke: 4px var(--ink);
-  text-shadow: 6px 6px 0 rgba(12, 11, 10, 0.92);
+  text-shadow: 6px 6px 0 rgba(17, 17, 17, 0.92);
 }
 
 .dko-death-sub {
@@ -1287,7 +1287,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-size: 13px;
   letter-spacing: 0.34em;
   color: var(--ash);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-death-count {
@@ -1297,7 +1297,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-weight: 700;
   letter-spacing: 0.12em;
   color: var(--amber);
-  text-shadow: 3px 3px 0 rgba(12, 11, 10, 0.9);
+  text-shadow: 3px 3px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-death-hint {
@@ -1326,7 +1326,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
    因为 WAAPI 关键帧不受这里的选择器管辖。 */
 @media (prefers-reduced-motion: reduce) {
   /* 作用域必须收在 .dko 内部：这里如果写裸 *，等于从 HUD 的样式表里
-     去改写 #menu / #dead / 反馈层的动画，跨文件污染是纪律里明令禁止的。 */
+     去改写 #menu / #e5e5e5dd / 反馈层的动画，跨文件污染是纪律里明令禁止的。 */
   .dko *,
   .dko *::before,
   .dko *::after {
@@ -1393,7 +1393,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   display: none;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, rgba(8, 10, 9, 0.55), rgba(4, 5, 4, 0.82));
+  background: radial-gradient(circle at 50% 45%, rgba(16, 16, 16, 0.55), rgba(11, 11, 11, 0.82));
   pointer-events: none;
 }
 
@@ -1402,9 +1402,9 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 .dko-map__card {
   width: min(84vw, 84vh, 880px);
   padding: 10px 12px 12px;
-  background: linear-gradient(to bottom, rgba(31, 34, 28, 0.97), rgba(12, 12, 10, 0.98));
-  border: 2px solid var(--ink, #0c0b0a);
-  box-shadow: 8px 8px 0 rgba(12, 11, 10, 0.65), 0 30px 80px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(to bottom, rgba(33, 33, 33, 0.97), rgba(18, 18, 18, 0.98));
+  border: 2px solid var(--ink, #111111);
+  box-shadow: 8px 8px 0 rgba(17, 17, 17, 0.65), 0 30px 80px rgba(6, 6, 6, 0.6);
 }
 
 .dko-map__head {
@@ -1412,21 +1412,21 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   align-items: baseline;
   justify-content: space-between;
   padding: 0 2px 8px;
-  border-bottom: 1px solid rgba(216, 207, 186, 0.16);
+  border-bottom: 1px solid rgba(207, 207, 207, 0.16);
 }
 
 .dko-map__title {
   font-family: var(--font-display, serif);
   font-size: 18px;
   letter-spacing: 0.26em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dko-map__hint {
   font-family: var(--font-mono, monospace);
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 .dko-map__wrap {
@@ -1434,8 +1434,8 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   width: 100%;
   aspect-ratio: 1 / 1;
   margin-top: 8px;
-  background: #101310;
-  border: 1px solid rgba(216, 207, 186, 0.18);
+  background: #181818;
+  border: 1px solid rgba(207, 207, 207, 0.18);
   overflow: hidden;
 }
 
@@ -1454,13 +1454,13 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-family: var(--font-mono, monospace);
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
-.dko-map__key--clue { color: var(--amber, #d99a4a); }
-.dko-map__key--lair { color: #9bb36a; }
-.dko-map__key--extract { color: var(--bone, #d8cfba); }
-.dko-map__key--self { color: #f0c063; }
+.dko-map__key--clue { color: var(--amber, #a2a2a2); }
+.dko-map__key--lair { color: #a9a9a9; }
+.dko-map__key--extract { color: var(--bone, #cfcfcf); }
+.dko-map__key--self { color: #c3c3c3; }
 
 /* ---------------------------------------------------------------- Esc 暂停 */
 .dk-pause {
@@ -1470,7 +1470,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   display: none;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, rgba(8, 10, 9, 0.6), rgba(4, 5, 4, 0.86));
+  background: radial-gradient(circle at 50% 45%, rgba(16, 16, 16, 0.6), rgba(11, 11, 11, 0.86));
   pointer-events: auto;
 }
 
@@ -1479,10 +1479,10 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 .dk-pause__card {
   width: min(380px, 86vw);
   padding: 26px 28px 24px;
-  background: linear-gradient(to bottom, rgba(31, 34, 28, 0.98), rgba(12, 12, 10, 0.99));
-  border: 2px solid var(--ink, #0c0b0a);
-  border-top: 3px solid var(--amber, #d99a4a);
-  box-shadow: 8px 8px 0 rgba(12, 11, 10, 0.7), 0 30px 80px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(to bottom, rgba(33, 33, 33, 0.98), rgba(18, 18, 18, 0.99));
+  border: 2px solid var(--ink, #111111);
+  border-top: 3px solid var(--amber, #a2a2a2);
+  box-shadow: 8px 8px 0 rgba(17, 17, 17, 0.7), 0 30px 80px rgba(6, 6, 6, 0.65);
   text-align: center;
 }
 
@@ -1490,14 +1490,14 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-family: var(--font-display, serif);
   font-size: 30px;
   letter-spacing: 0.3em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-pause__sub {
   margin-top: 10px;
   font-size: 12px;
   letter-spacing: 0.1em;
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
 }
 
 .dk-pause__hint {
@@ -1505,7 +1505,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-size: 11px;
   line-height: 1.7;
   letter-spacing: 0.06em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 .dk-pause__actions {
@@ -1518,9 +1518,9 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 .dk-pause__btn {
   min-width: 118px;
   padding: 9px 14px;
-  border: 1.5px solid rgba(216, 207, 186, 0.3);
-  background: rgba(12, 11, 10, 0.55);
-  color: var(--bone, #d8cfba);
+  border: 1.5px solid rgba(207, 207, 207, 0.3);
+  background: rgba(17, 17, 17, 0.55);
+  color: var(--bone, #cfcfcf);
   font-family: var(--font-ui, sans-serif);
   font-size: 12px;
   letter-spacing: 0.16em;
@@ -1528,13 +1528,13 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 }
 
 .dk-pause__btn--primary {
-  border-color: var(--amber, #d99a4a);
-  color: #f0c063;
+  border-color: var(--amber, #a2a2a2);
+  color: #c3c3c3;
 }
 
 .dk-pause__btn:hover {
-  border-color: var(--amber, #d99a4a);
-  color: #f0c063;
+  border-color: var(--amber, #a2a2a2);
+  color: #c3c3c3;
 }
 
 /* ---------------------------------------------------------------- 首局操作卡 */
@@ -1546,10 +1546,10 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   transform: translateX(-50%);
   width: min(500px, 88vw);
   padding: 14px 18px 13px;
-  background: linear-gradient(to bottom, rgba(31, 34, 28, 0.96), rgba(12, 12, 10, 0.97));
-  border: 1.5px solid rgba(216, 207, 186, 0.24);
-  border-left: 3px solid var(--amber, #d99a4a);
-  box-shadow: 5px 5px 0 rgba(12, 11, 10, 0.6), 0 20px 60px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(to bottom, rgba(33, 33, 33, 0.96), rgba(18, 18, 18, 0.97));
+  border: 1.5px solid rgba(207, 207, 207, 0.24);
+  border-left: 3px solid var(--amber, #a2a2a2);
+  box-shadow: 5px 5px 0 rgba(17, 17, 17, 0.6), 0 20px 60px rgba(6, 6, 6, 0.55);
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1558,23 +1558,23 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-family: var(--font-display, serif);
   font-size: 17px;
   letter-spacing: 0.28em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-controls-card__hint {
   margin-top: 4px;
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 .dk-controls-card__goal {
   margin: 10px 0 0;
   padding: 8px 10px;
-  border: 1px solid rgba(217, 154, 74, 0.45);
-  border-left: 3px solid var(--amber, #d99a4a);
-  background: rgba(217, 154, 74, 0.07);
-  color: var(--bone, #d8cfba);
+  border: 1px solid rgba(162, 162, 162, 0.45);
+  border-left: 3px solid var(--amber, #a2a2a2);
+  background: rgba(162, 162, 162, 0.07);
+  color: var(--bone, #cfcfcf);
   font-size: 11.5px;
   line-height: 1.55;
   letter-spacing: 0.04em;
@@ -1593,15 +1593,15 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   justify-content: space-between;
   gap: 10px;
   padding: 3px 0;
-  border-bottom: 1px dashed rgba(216, 207, 186, 0.12);
+  border-bottom: 1px dashed rgba(207, 207, 207, 0.12);
   font-size: 11.5px;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
 }
 
 .dk-controls-card__row b {
   font-family: var(--font-mono, monospace);
   font-weight: 600;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   letter-spacing: 0.08em;
 }
 
@@ -1611,9 +1611,9 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   bottom: 22%;
   transform: translateX(-50%);
   padding: 5px 12px;
-  border: 1px solid rgba(216, 207, 186, 0.22);
-  background: rgba(10, 9, 8, 0.72);
-  color: var(--bone, #d8cfba);
+  border: 1px solid rgba(207, 207, 207, 0.22);
+  background: rgba(15, 15, 15, 0.72);
+  color: var(--bone, #cfcfcf);
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   letter-spacing: 0.08em;
@@ -1638,7 +1638,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   transition: opacity 260ms linear, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
   padding: 4px 18px 6px;
   background:
-    linear-gradient(to bottom, rgba(12, 11, 10, 0.62), rgba(12, 11, 10, 0.18) 82%, transparent);
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.62), rgba(17, 17, 17, 0.18) 82%, transparent);
 }
 
 .dko-event.is-on {
@@ -1650,21 +1650,21 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-family: var(--font-display, 'Arial Black', Impact, sans-serif);
   font-size: 16px;
   letter-spacing: 0.24em;
-  color: var(--amber, #d99a4a);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+  color: var(--amber, #a2a2a2);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-event-sub {
   margin-top: 2px;
   font-size: 11px;
   letter-spacing: 0.12em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   opacity: 0.82;
 }
 
 .dko-event.is-blood .dko-event-title {
-  color: var(--blood-text, #cf6a54);
-  text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9), 0 0 14px rgba(125, 43, 34, 0.55);
+  color: var(--blood-text, #7e7e7e);
+  text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9), 0 0 14px rgba(60, 60, 60, 0.55);
 }
 
 /* 合同进度：左上角线索下方的一条小读数。 */
@@ -1676,11 +1676,11 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   align-items: baseline;
   gap: 8px;
   padding: 3px 10px 4px;
-  background: rgba(12, 11, 10, 0.5);
-  border-left: 2px solid var(--amber, #d99a4a);
+  background: rgba(17, 17, 17, 0.5);
+  border-left: 2px solid var(--amber, #a2a2a2);
   font-size: 11px;
   letter-spacing: 0.1em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dko-contract.is-on {
@@ -1688,15 +1688,15 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 }
 
 .dko-contract-name {
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 .dko-contract.is-done {
-  border-left-color: var(--bile, #9aa845);
+  border-left-color: var(--bile, #9e9e9e);
 }
 
 .dko-contract.is-done .dko-contract-name {
-  color: var(--bile, #9aa845);
+  color: var(--bile, #9e9e9e);
 }
 
 /* 倒地提示：压在画面中下方，不挡准星（倒地时也没有准星了）。 */
@@ -1709,7 +1709,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   text-align: center;
   pointer-events: none;
   padding: 8px 26px 12px;
-  background: radial-gradient(ellipse at 50% 40%, rgba(12, 11, 10, 0.68) 0 60%, transparent 78%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(17, 17, 17, 0.68) 0 60%, transparent 78%);
 }
 
 .dko-downed.is-on {
@@ -1727,16 +1727,16 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   font-size: 34px;
   letter-spacing: 0.3em;
   margin-right: -0.3em;
-  color: var(--blood-text, #cf6a54);
-  -webkit-text-stroke: 2px var(--ink, #0c0b0a);
-  text-shadow: 3px 3px 0 rgba(12, 11, 10, 0.9);
+  color: var(--blood-text, #7e7e7e);
+  -webkit-text-stroke: 2px var(--ink, #111111);
+  text-shadow: 3px 3px 0 rgba(17, 17, 17, 0.9);
 }
 
 .dko-downed-sub {
   margin-top: 4px;
   font-size: 12px;
   letter-spacing: 0.18em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   opacity: 0.85;
 }
 
@@ -1748,8 +1748,8 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   display: none;
   min-width: 168px;
   padding: 6px 10px 8px;
-  background: rgba(12, 11, 10, 0.52);
-  border-right: 2px solid rgba(217, 154, 74, 0.55);
+  background: rgba(17, 17, 17, 0.52);
+  border-right: 2px solid rgba(162, 162, 162, 0.55);
 }
 
 .dko-team.is-on {
@@ -1759,7 +1759,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 .dko-team-head {
   font-size: 10px;
   letter-spacing: 0.3em;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
   margin-bottom: 4px;
 }
 
@@ -1770,29 +1770,29 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   gap: 6px;
   font-size: 11px;
   line-height: 1.7;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dko-team-bar {
   display: block;
   height: 4px;
-  background: rgba(12, 11, 10, 0.75);
+  background: rgba(17, 17, 17, 0.75);
 }
 
 .dko-team-fill {
   display: block;
   height: 100%;
   width: var(--hp, 100%);
-  background: var(--bone, #d8cfba);
+  background: var(--bone, #cfcfcf);
   transition: width 160ms linear;
 }
 
 .dko-team-row.is-downed .dko-team-fill {
-  background: var(--blood, #7d2b22);
+  background: var(--blood, #3c3c3c);
 }
 
 .dko-team-row.is-downed .dko-team-status {
-  color: var(--blood-text, #cf6a54);
+  color: var(--blood-text, #7e7e7e);
 }
 
 .dko-team-row.is-dead {
@@ -1801,7 +1801,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 
 .dko-team-status {
   text-align: right;
-  color: var(--ash, #8d8578);
+  color: var(--ash, #868686);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1813,8 +1813,8 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   transform: translateX(-50%);
   display: none;
   padding: 4px 18px 6px;
-  background: rgba(12, 11, 10, 0.6);
-  border-left: 2px solid var(--amber, #d99a4a);
+  background: rgba(17, 17, 17, 0.6);
+  border-left: 2px solid var(--amber, #a2a2a2);
 }
 
 .dko-revive.is-on {
@@ -1824,7 +1824,7 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 .dko-revive-text {
   font-size: 13px;
   letter-spacing: 0.2em;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 /* ============================================================================
@@ -1843,10 +1843,10 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   top: 62px;
   width: min(360px, 42vw);
   height: 24px;
-  border-color: rgba(216, 207, 186, 0.12);
+  border-color: rgba(207, 207, 207, 0.12);
   background:
-    linear-gradient(to bottom, rgba(12, 11, 10, 0.42), rgba(12, 11, 10, 0.12)),
-    repeating-linear-gradient(90deg, rgba(216, 207, 186, 0.08) 0 1px, transparent 1px 24px);
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.42), rgba(17, 17, 17, 0.12)),
+    repeating-linear-gradient(90deg, rgba(207, 207, 207, 0.08) 0 1px, transparent 1px 24px);
 }
 .dko-team { right: clamp(14px, 2.2vw, 30px); top: 72px; }
 .dko-contract { left: clamp(14px, 2.2vw, 30px); top: 116px; }
@@ -1854,19 +1854,19 @@ body:has(> .dko-death-ui.is-on) #crosshair {
 
 .dk-pause {
   background:
-    linear-gradient(180deg, rgba(5, 7, 9, 0.45), rgba(5, 7, 9, 0.76)),
-    repeating-linear-gradient(-38deg, rgba(216, 207, 186, 0.018) 0 1px, transparent 1px 7px);
+    linear-gradient(180deg, rgba(13, 13, 13, 0.45), rgba(13, 13, 13, 0.76)),
+    repeating-linear-gradient(-38deg, rgba(207, 207, 207, 0.018) 0 1px, transparent 1px 7px);
 }
 .dk-pause__card {
   position: relative;
   width: min(420px, 88vw);
   padding: 32px 34px 28px;
-  border: 1px solid rgba(216, 207, 186, 0.2);
-  border-top: 2px solid var(--amber, #d99a4a);
+  border: 1px solid rgba(207, 207, 207, 0.2);
+  border-top: 2px solid var(--amber, #a2a2a2);
   background:
-    linear-gradient(145deg, rgba(29, 32, 31, 0.96), rgba(8, 10, 10, 0.98)),
-    repeating-linear-gradient(-38deg, rgba(216, 207, 186, 0.035) 0 1px, transparent 1px 6px);
-  box-shadow: 5px 5px 0 rgba(12, 11, 10, 0.82);
+    linear-gradient(145deg, rgba(31, 31, 31, 0.96), rgba(16, 16, 16, 0.98)),
+    repeating-linear-gradient(-38deg, rgba(207, 207, 207, 0.035) 0 1px, transparent 1px 6px);
+  box-shadow: 5px 5px 0 rgba(17, 17, 17, 0.82);
   text-align: left;
 }
 .dk-pause__card::before {
@@ -1875,35 +1875,35 @@ body:has(> .dko-death-ui.is-on) #crosshair {
   margin-bottom: 13px;
   font: 9px/1.4 var(--font-mono, monospace);
   letter-spacing: 0.22em;
-  color: var(--ash, #a89e8d);
+  color: var(--ash, #9f9f9f);
 }
-.dk-pause__title { font-size: 32px; letter-spacing: 0.22em; text-shadow: 2px 2px 0 var(--ink, #0c0b0a); }
+.dk-pause__title { font-size: 32px; letter-spacing: 0.22em; text-shadow: 2px 2px 0 var(--ink, #111111); }
 .dk-pause__sub {
   margin-top: 12px;
   padding: 8px 10px;
-  border-left: 2px solid var(--blood-text, #cf6a54);
-  background: rgba(125, 43, 34, 0.1);
+  border-left: 2px solid var(--blood-text, #7e7e7e);
+  background: rgba(60, 60, 60, 0.1);
   line-height: 1.6;
 }
 .dk-pause__hint { margin-top: 10px; line-height: 1.8; }
 .dk-pause__actions { justify-content: flex-start; margin-top: 24px; }
 .dk-pause__btn {
   min-height: 40px;
-  border: 1px solid rgba(216, 207, 186, 0.24);
-  background: rgba(12, 11, 10, 0.4);
+  border: 1px solid rgba(207, 207, 207, 0.24);
+  background: rgba(17, 17, 17, 0.4);
   box-shadow: none;
 }
 .dk-pause__btn--primary {
-  border-color: var(--amber, #d99a4a);
-  background: rgba(217, 154, 74, 0.1);
-  color: var(--amber, #d99a4a);
+  border-color: var(--amber, #a2a2a2);
+  background: rgba(162, 162, 162, 0.1);
+  color: var(--amber, #a2a2a2);
 }
 .dk-pause__btn:hover,
 .dk-pause__btn:focus-visible {
-  outline: 1px solid var(--amber, #d99a4a);
+  outline: 1px solid var(--amber, #a2a2a2);
   outline-offset: 2px;
-  background: rgba(217, 154, 74, 0.14);
-  color: var(--bone, #d8cfba);
+  background: rgba(162, 162, 162, 0.14);
+  color: var(--bone, #cfcfcf);
 }
 
 @media (max-width: 760px) {

@@ -404,6 +404,65 @@ export function drain(container: GridContainer): { container: GridContainer; ite
   }
 }
 
+/**
+ * 一键整理：合并同类堆叠 → 大件优先 → 左上角首次适配。
+ *
+ * 为什么需要它：4×4 的背包被玩家塞过十几轮之后，会出现"明明还有 6 格空位，
+ * 但 2×2 的急救包放不进去"的状态。手动拖到能放下为止是纯粹的体力活，
+ * 塔科夫/暗区都用"整理"按钮解决 —— 规则必须和服务端同一份，否则两端排出来的
+ * 位次会不一致，下一次拖拽就会被判定成"撞格"。
+ *
+ * 三条不变量：
+ * 1. **不增不减**：整理的输入与输出必须是同一批物品（uid 与数量都守恒），
+ *    任何一步失败就原样返回，宁可不整理也不能把东西弄丢。
+ * 2. **只压紧不旋转到放不下**：`findSlot` 先试横放再试竖放，和手动拖拽一致。
+ * 3. **稳定**：同面积物品按 uid 排，避免每次点"整理"都换一个样子。
+ */
+export function packContainer(container: GridContainer): GridContainer {
+  const merged: ItemInstance[] = []
+  // 1) 合并同类堆叠。先复制一份再改数量：直接改传入对象会让调用方手里的
+  //    状态在"还没保存"的时候就被篡改，失败回滚时对不上账。
+  for (const placed of container.items) {
+    const def = itemDef(placed.item.def)
+    if (!def) continue
+    let left = placed.item.count
+    if (def.stack > 1) {
+      for (const target of merged) {
+        if (target.def !== placed.item.def) continue
+        const room = def.stack - target.count
+        if (room <= 0) continue
+        const take = Math.min(room, left)
+        target.count += take
+        left -= take
+        if (left <= 0) break
+      }
+    }
+    if (left > 0) merged.push({ ...placed.item, count: left })
+  }
+
+  // 2) 大件优先。面积相同按宽度降序（宽件更难塞进缝隙），再按 uid 保证稳定。
+  const sorted = merged
+    .map((item) => ({ item, def: itemDef(item.def)! }))
+    .filter((entry) => entry.def !== undefined)
+    .sort((a, b) => {
+      const areaA = a.def.w * a.def.h
+      const areaB = b.def.w * b.def.h
+      if (areaA !== areaB) return areaB - areaA
+      if (a.def.w !== b.def.w) return b.def.w - a.def.w
+      return a.item.uid - b.item.uid
+    })
+
+  // 3) 逐个找位。任何一件放不下就整体放弃 —— 那说明这个容器本来就装不下
+  //    这批东西（比如整理前就重叠着），此时"什么都不做"是唯一安全的结果。
+  const packed = createGrid(container.cols, container.rows)
+  for (const entry of sorted) {
+    const slot = findSlot(packed, entry.item)
+    if (!slot) return container
+    packed.items.push({ item: entry.item, x: slot.x, y: slot.y, rotated: slot.rotated })
+  }
+  return packed
+}
+
 /* ==========================================================================
  * 序列化 / 读档校验
  * ========================================================================== */

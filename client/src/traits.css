@@ -10,7 +10,7 @@
   position: relative;
   width: 26px;
   height: 26px;
-  color: #e6dcc2;
+  color: #dcdcdc;
   line-height: 0;
 }
 
@@ -22,7 +22,7 @@
   width: 4px;
   height: 4px;
   background: currentColor;
-  box-shadow: 0 0 0 1px rgba(12, 11, 10, 0.9);
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.9);
 }
 
 .dk-trait-icon[data-level="1"] .dk-trait-pip:nth-of-type(1) { left: 11px; }
@@ -98,7 +98,7 @@
 /* 触发式高亮：天赋真的在生效的那一瞬间（挥刀、开枪、挨打、搜到钱）闪一下。
    动画只跑一轮，class 由 main.ts 在 700ms 后摘掉。 */
 .dk-trait-icon.is-live {
-  color: #f0c063;
+  color: #c3c3c3;
 }
 
 .dk-trait-icon.is-live svg {

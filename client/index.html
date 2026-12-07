@@ -7,34 +7,76 @@
     <title>DEAD KILL</title>
     <style>
       /*
-        视觉基调：《猎杀：对决》的 1890 年代腐化沼泽 —— 夜里偏冷、大面积近黑、
-        低饱和，只让灯火橙 / 干血红 / 病态黄绿三色出血；线条则借《无主之地》的
-        粗黑勾边、硬错位投影、斜切与手作硬边。所以整页只有近黑描边 + 极少量彩色，
-        任何"干净现代 UI"的细淡边框、圆角、柔和阴影都会和 3D 描边渲染打架。
+        视觉基调：**黑白西部**。
 
-        部署环境 CSP 是 default-src 'self'；img-src 'self' data: blob:，
-        禁止任何外链字体/图片/请求（含字体 CDN 与图标站）。因此：
-        字体只用系统本地回退栈，颗粒与网点全部用 CSS 渐变 + 内联 SVG data-URI 生成。
+        1880 年代边地的印刷品：通缉令、货运单、木活字招牌。整套界面的材料只有
+        两样 —— 纸（纸白 #e9e7e1）与墨（墨黑 #0a0a0a），中间夹三级灰（ash /
+        line / slate）。由此得到三条硬规则，后面所有样式都必须服从：
+
+        1. **没有色相**。强调不靠颜色，靠反白与字重：选中项是纸白底墨字，
+           未选中是墨底纸白字。唯一的例外是局内受伤/低血量的暗红 —— 那是伤口的
+           颜色，不是界面的颜色（见 #damage）。
+        2. **线条是 1px 的**。旧版的 3px 墨边 + 6px 硬投影是《无主之地》的漫画
+           语言，和"印刷品"打架；现在只剩细线、双线（一条实线压一条更淡的线）
+           和纸面上的压凹（1px 亮线 + 1px 暗线），所以不再需要 rotate 错版。
+        3. **字体分出三个声部**：招牌体（Alfa Slab One，木活字）、标签体
+           （Oswald，货运单上的窄体大写）、正文（系统无衬线，中文落到雅黑/宋体）。
+           中文没有可内嵌的窄体，所以中文标题改用宋体 + 大字距来接近"铅字"。
+
+        部署环境 CSP 是 default-src 'self'：字体文件必须放在 client/public 下，
+        同源加载；颗粒与网点全部用 CSS 渐变 + 内联 SVG data-URI 生成。
         所有尺寸相对视口，保证不同 DPI 下准星与 HUD 不跑位。
-
-        #menu 在 HTML 里保持空壳：主界面（含设置面板）DOM 全部由 client/src/menu.ts
-        运行时构建，外壳只负责把它定位到视口最上层。
       */
+      /*
+        字体：两个字重不多的拉丁字库，各一个 woff2（latin 子集，合计约 48KB）。
+        中文不可能内嵌（一两万字），所以中文一律走系统字：Windows 的宋体 /
+        macOS 的 Songti SC 都在回退栈里，缺字体时退到无衬线也不会崩版。
+        font-display: swap 是必须的 —— 招牌体要等 20KB 下载完，底下的布局与
+        点击不能跟着等。
+      */
+      @font-face {
+        font-family: 'DK Slab';
+        src: url('/fonts/alfa-slab-one.woff2') format('woff2');
+        font-weight: 400;
+        font-display: swap;
+        unicode-range: U+0000-00FF, U+2000-206F, U+2190-2193, U+2212;
+      }
+      @font-face {
+        font-family: 'DK Narrow';
+        src: url('/fonts/oswald-latin.woff2') format('woff2');
+        font-weight: 200 700;
+        font-display: swap;
+        unicode-range: U+0000-00FF, U+2000-206F, U+2190-2193, U+2212;
+      }
       :root {
-        --ink: #0c0b0a;        /* 油墨黑：所有描边、硬投影、text-stroke */
-        --bone: #d8cfba;       /* 骨白：主文字 */
-        --ash: #a89e8d;        /* 灰烬：次要文字（原 #8d8578 在黑底上只剩轮廓） */
-        --amber: #d99a4a;      /* 灯火橙：弹药、准星、强调 */
-        --blood: #7d2b22;      /* 干血红：低血量、受伤、死亡（只做底色/填充） */
-        --blood-text: #cf6a54; /* 血红文字版：--blood 当文字只有 2:1 对比，读不出来 */
-        --slate: #2a3138;      /* 冷板岩：面板底 */
-        --bile: #9aa845;       /* 病态黄绿：次级强调 */
-        --shadow-hard: 4px 4px 0 var(--ink);
-        --font-display: 'Arial Black', Impact, 'Haettenschweiler', system-ui, 'Segoe UI', sans-serif;
+        /* —— 墨与纸 —— */
+        --ink: #0a0a0a;         /* 墨：描边、反白块的底 */
+        --ink-2: #141414;       /* 次墨：面板底 */
+        --bone: #e9e7e1;        /* 纸白：主文字 */
+        --ash: #9b9891;         /* 灰烬：次要文字 */
+        --ash-dim: #6b6862;     /* 更淡的说明文字 */
+        --slate: #262626;       /* 板岩：控件底 */
+        /* —— 信号（不再有色相，靠明度区分）—— */
+        --amber: #f2efe8;       /* 原来的"灯火橙"：现在是最亮的纸白，做强调/弹药 */
+        --blood: #1a1a1a;       /* 只做暗色填充（进度槽、遮罩） */
+        --blood-text: #e9e7e1;  /* 低血量文字：改反白 + 闪烁，不靠红 */
+        --bile: #c9c6be;        /* 三级强调：骨灰白 */
+        /* —— 线 —— */
+        --line: rgba(233, 231, 225, 0.14);
+        --line-strong: rgba(233, 231, 225, 0.3);
+        --line-ink: rgba(10, 10, 10, 0.28);
+        --paper: #e9e7e1;
+        --paper-dim: #cdc9c0;
+        /* 旧名字保留：几百处引用了 --shadow-hard，但新版不再有硬投影，
+           所以把它压成 0 位移的"无"，比逐处删除安全。 */
+        --shadow-hard: 0 0 0 transparent;
+        --font-display: 'DK Slab', 'Songti SC', 'SimSun', 'Georgia', serif;
+        --font-narrow: 'DK Narrow', 'Segoe UI', 'Microsoft YaHei', sans-serif;
         --font-ui: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif;
         --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+        --font-serif-cn: 'Songti SC', 'SimSun', 'Source Han Serif SC', serif;
         /* 半调网点：一个径向渐变即一个印刷网点，重复成阵列就是旧印刷品质地 */
-        --halftone: radial-gradient(circle at 50% 50%, rgba(12, 11, 10, 0.55) 1px, transparent 1.5px);
+        --halftone: radial-gradient(circle at 50% 50%, rgba(10, 10, 10, 0.55) 1px, transparent 1.5px);
       }
       * { box-sizing: border-box; }
       html, body {
@@ -43,7 +85,7 @@
         width: 100%;
         height: 100%;
         overflow: hidden;               /* 游戏独占视口，页面滚动条会顶偏准星 */
-        background: #07080a;
+        background: #0e0e0e;
         color: var(--bone);
         font-family: var(--font-ui);
         -webkit-font-smoothing: antialiased;
@@ -105,25 +147,29 @@
         /* 暗角（cos^4）已经在 postfx 的线性光合成里做过；这里只留四条画框墨边。
            叠两层暗角会把屏幕四角压成死黑，敌人的剪影从边缘进来时完全看不见。 */
         background-image:
-          linear-gradient(to bottom, rgba(12, 11, 10, 0.94), rgba(12, 11, 10, 0) 40px),
-          linear-gradient(to top, rgba(12, 11, 10, 0.94), rgba(12, 11, 10, 0) 40px),
-          linear-gradient(to right, rgba(12, 11, 10, 0.9), rgba(12, 11, 10, 0) 40px),
-          linear-gradient(to left, rgba(12, 11, 10, 0.9), rgba(12, 11, 10, 0) 40px);
+          linear-gradient(to bottom, rgba(17, 17, 17, 0.94), rgba(17, 17, 17, 0) 40px),
+          linear-gradient(to top, rgba(17, 17, 17, 0.94), rgba(17, 17, 17, 0) 40px),
+          linear-gradient(to right, rgba(17, 17, 17, 0.9), rgba(17, 17, 17, 0) 40px),
+          linear-gradient(to left, rgba(17, 17, 17, 0.9), rgba(17, 17, 17, 0) 40px);
       }
 
       /*
-        受伤闪红：main.ts 把 opacity 置 1 后下一帧就置 0，靠这里的 transition 淡出，
+        受伤闪边：main.ts 把 opacity 置 1 后下一帧就置 0，靠这里的 transition 淡出，
         所以 0.45s ease-out 是与 main.ts 的时序约定，不能改。
-        用 screen 而不是 multiply：血红要"发光"地浮在暗场上，压暗会看不见。
+
+        黑白版里它不再是"闪红"，而是"视线边缘收暗"——像失血时视野变窄。
+        取一个压到近乎黑的暗红（#2a0a06）：看起来仍是血，但饱和度和明度都低到
+        不会在灰阶界面里跳出来抢注意力。用 multiply 压暗、不用 screen 提亮，
+        因为"收窄"在视觉上是减法。
       */
       #damage {
         position: fixed; inset: 0; z-index: 3; pointer-events: none;
         opacity: 0;
-        mix-blend-mode: screen;
+        mix-blend-mode: multiply;
         background-image: radial-gradient(ellipse at 50% 50%,
-          rgba(125, 43, 34, 0) 34%,
-          rgba(125, 43, 34, 0.34) 74%,
-          rgba(125, 43, 34, 0.55) 100%);
+          rgba(42, 10, 6, 0) 30%,
+          rgba(42, 10, 6, 0.62) 72%,
+          rgba(24, 5, 3, 0.92) 100%);
         transition: opacity 0.45s ease-out;
       }
 
@@ -210,10 +256,10 @@
         */
         opacity: 0; transition: opacity 0.18s steps(3, end) 0.14s;
         background: radial-gradient(circle at 50% 50%,
-          rgba(0, 0, 0, 0) 0 25vh,
-          rgba(0, 0, 0, 0.5) 25.8vh,
-          rgba(0, 0, 0, 0.94) 29vh,
-          #000 33vh);
+          rgba(6, 6, 6, 0) 0 25vh,
+          rgba(6, 6, 6, 0.5) 25.8vh,
+          rgba(6, 6, 6, 0.94) 29vh,
+          #060606 33vh);
       }
       body.dk-scoped #scope { opacity: 1; }
       body:not(.dk-scoped) #scope { transition: opacity 0.12s steps(2, end); }
@@ -221,12 +267,12 @@
         position: absolute; left: 50%; top: 50%;
         width: 50vh; height: 50vh; border-radius: 50%;
         transform: translate(-50%, -50%);
-        box-shadow: 0 0 0 1.5px rgba(12, 11, 10, 0.95),
-          inset 0 0 0 1px rgba(216, 207, 186, 0.16);
+        box-shadow: 0 0 0 1.5px rgba(17, 17, 17, 0.95),
+          inset 0 0 0 1px rgba(207, 207, 207, 0.16);
       }
       #scope .cross-h, #scope .cross-v {
         position: absolute; left: 50%; top: 50%;
-        background: rgba(12, 11, 10, 0.9);
+        background: rgba(17, 17, 17, 0.9);
       }
       #scope .cross-h { width: 50vh; height: 1px; transform: translate(-50%, -50%); }
       #scope .cross-v { width: 1px; height: 50vh; transform: translate(-50%, -50%); }
@@ -236,7 +282,7 @@
         width: 5px; height: 5px; border-radius: 50%;
         transform: translate(-50%, -50%);
         background: var(--amber);
-        box-shadow: 0 0 0 1.5px rgba(12, 11, 10, 0.95);
+        box-shadow: 0 0 0 1.5px rgba(17, 17, 17, 0.95);
       }
 
       /*
@@ -253,7 +299,7 @@
         width: 5px; height: 5px; border-radius: 50%;
         transform: translate(-50%, -50%);
         background: var(--amber);
-        box-shadow: 0 0 0 1.5px var(--ink), 0 0 5px rgba(217, 154, 74, 0.55);
+        box-shadow: 0 0 0 1.5px var(--ink), 0 0 5px rgba(162, 162, 162, 0.55);
         opacity: 0;
         pointer-events: none;
         z-index: 6;
@@ -285,18 +331,18 @@
       #traits { display: flex; align-items: flex-end; gap: 7px; }
       #traits .dk-trait-icon {
         /* 和血条同一套错版印刷：墨线在亮背景上必须有近黑硬投影，否则糊成一片。 */
-        filter: drop-shadow(2px 2px 0 rgba(12, 11, 10, 0.9));
+        filter: drop-shadow(2px 2px 0 rgba(17, 17, 17, 0.9));
       }
       /* 空槽（天赋没带满三条）用一个虚线圈占位，一眼看出"还有位置"。 */
       #traits .dk-trait-slot {
-        width: 26px; height: 26px; border: 1.5px dashed rgba(216, 207, 186, 0.26);
+        width: 26px; height: 26px; border: 1.5px dashed rgba(207, 207, 207, 0.26);
       }
       /* 绷带余量：数字大、单位小，和弹药同一个语汇。 */
       #bandages {
         display: flex; align-items: baseline; gap: 4px;
         color: var(--bone);
         font-variant-numeric: tabular-nums;
-        text-shadow: 2px 2px 0 rgba(12, 11, 10, 0.9);
+        text-shadow: 2px 2px 0 rgba(17, 17, 17, 0.9);
         opacity: 0.9;
       }
       #bandages b {
@@ -330,7 +376,7 @@
         letter-spacing: 0.06em;
         color: var(--ash);
         transform: rotate(1deg);
-        text-shadow: 1px 1px 0 rgba(12, 11, 10, 0.9);
+        text-shadow: 1px 1px 0 rgba(17, 17, 17, 0.9);
       }
       #reserve.is-empty { color: var(--blood); opacity: 0.8; }
   /* 换弹中：数字仍然是数字（玩家要能读到还剩几发），只用透明度+抖动表示"正在动"。
@@ -376,8 +422,8 @@
         line-height: 1.7;
         letter-spacing: 0.03em;
         color: var(--bone);
-        text-shadow: 1px 1px 0 var(--ink), 0 0 3px rgba(12, 11, 10, 0.9);
-        background: linear-gradient(90deg, rgba(12, 11, 10, 0.55), rgba(12, 11, 10, 0));
+        text-shadow: 1px 1px 0 var(--ink), 0 0 3px rgba(17, 17, 17, 0.9);
+        background: linear-gradient(90deg, rgba(17, 17, 17, 0.55), rgba(17, 17, 17, 0));
       }
       #log:empty { border-left-color: transparent; background: none; }
 
@@ -389,27 +435,27 @@
         font-size: 10.5px;
         letter-spacing: 0.06em;
         color: var(--ash);
-        background: rgba(10, 11, 13, 0.62);
+        background: rgba(17, 17, 17, 0.62);
         border: 1.5px solid var(--ink);
-        box-shadow: 2px 2px 0 rgba(12, 11, 10, 0.75);
+        box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.75);
       }
 
       /*
         死亡底衬：main.ts 只用 style.display='none'|'flex' 开关这一层，
-        所以节点与 display 契约必须原样保留（flex 布局写在 #dead 自身，
+        所以节点与 display 契约必须原样保留（flex 布局写在 #e5e5e5dd 自身，
         因为行内 display:flex 会继承这里的 align/justify）。
         但"你已阵亡"的大字、错版重影、"等待复活…" 都搬去了 hud.css 的
         .dko-death-*：那边能读到 health、能算复活倒计时、能挂去饱和与闪白，
-        而这些在这一层里做不到（#dead 不由 hud.ts 拥有）。
+        而这些在这一层里做不到（#e5e5e5dd 不由 hud.ts 拥有）。
         这里只留一层压暗 + 网点，职责收窄成"让撒在画面上的字还看得清"。
       */
-      #dead {
+      #e5e5e5dd {
         position: fixed; inset: 0; z-index: 9; display: none;
         align-items: center; justify-content: center; flex-direction: column; gap: 16px;
         pointer-events: none;
-        background-color: rgba(8, 4, 4, 0.34);
+        background-color: rgba(11, 11, 11, 0.34);
         background-image:
-          radial-gradient(circle at 50% 50%, rgba(12, 11, 10, 0.35) 1px, transparent 1.5px);
+          radial-gradient(circle at 50% 50%, rgba(17, 17, 17, 0.35) 1px, transparent 1.5px);
         background-size: 7px 7px;
       }
 
@@ -422,10 +468,10 @@
         position: fixed; inset: 0; z-index: 20;
         display: block;
         overflow: auto;
-        background-color: #0a0c0e;
+        background-color: #121212;
         background-image:
-          radial-gradient(ellipse 120% 92% at 50% 34%, #1c2229 0%, #0a0c0e 68%),
-          radial-gradient(circle at 50% 50%, rgba(216, 207, 186, 0.05) 1.1px, transparent 1.5px);
+          radial-gradient(ellipse 120% 92% at 50% 34%, #212121 0%, #121212 68%),
+          radial-gradient(circle at 50% 50%, rgba(207, 207, 207, 0.05) 1.1px, transparent 1.5px);
         background-size: auto, 8px 8px;
       }
 
@@ -440,7 +486,7 @@
 
       /*
         QA 干净画面（?hud=0 或无 HUD 的 ?show=）：只摘装饰层，不改渲染设置。
-        #dead 也一起藏 —— 截图里出现"你已阵亡"通常说明等待条件写错了。
+        #e5e5e5dd 也一起藏 —— 截图里出现"你已阵亡"通常说明等待条件写错了。
       */
       body.dk-qa-clean #hud,
       body.dk-qa-clean #grain,
@@ -448,7 +494,7 @@
       body.dk-qa-clean #crosshair,
       body.dk-qa-clean #scope,
       body.dk-qa-clean #sightdot,
-      body.dk-qa-clean #dead,
+      body.dk-qa-clean #e5e5e5dd,
       /* 目标 HUD 与覆盖层由 JS 挂到 body，不在 #hud 里，必须单列。 */
       body.dk-qa-clean .dko,
       body.dk-qa-clean .dko-map,

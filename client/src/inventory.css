@@ -12,12 +12,12 @@
   position: relative;
   flex: none;
   /* 格线：两层 1px 线，横竖各一套。--cell 由 JS 写进来（46px 默认）。 */
-  background-color: rgba(10, 11, 9, 0.72);
+  background-color: rgba(17, 17, 17, 0.72);
   background-image:
-    repeating-linear-gradient(to right, rgba(216, 207, 186, 0.09) 0 1px, transparent 1px var(--cell, 46px)),
-    repeating-linear-gradient(to bottom, rgba(216, 207, 186, 0.09) 0 1px, transparent 1px var(--cell, 46px));
-  border: 1px solid rgba(216, 207, 186, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(8, 9, 7, 0.6), 4px 4px 0 rgba(8, 9, 7, 0.45);
+    repeating-linear-gradient(to right, rgba(207, 207, 207, 0.09) 0 1px, transparent 1px var(--cell, 46px)),
+    repeating-linear-gradient(to bottom, rgba(207, 207, 207, 0.09) 0 1px, transparent 1px var(--cell, 46px));
+  border: 1px solid rgba(207, 207, 207, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(15, 15, 15, 0.6), 4px 4px 0 rgba(15, 15, 15, 0.45);
 }
 
 .dk-grid__items {
@@ -36,10 +36,10 @@
   gap: 2px;
   margin: 2px;
   padding: 4px 5px;
-  border: 1.5px solid rgba(216, 207, 186, 0.32);
+  border: 1.5px solid rgba(207, 207, 207, 0.32);
   border-radius: 2px;
-  background: linear-gradient(to bottom, rgba(58, 54, 44, 0.96), rgba(28, 26, 21, 0.98));
-  color: var(--bone, #d8cfba);
+  background: linear-gradient(to bottom, rgba(54, 54, 54, 0.96), rgba(28, 28, 28, 0.98));
+  color: var(--bone, #cfcfcf);
   font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif);
   font-size: 11px;
   line-height: 1.15;
@@ -52,7 +52,7 @@
 }
 
 .dk-item:hover {
-  border-color: var(--amber, #d99a4a);
+  border-color: var(--amber, #a2a2a2);
   transform: translateY(-1px);
 }
 
@@ -79,19 +79,19 @@
   bottom: 3px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  color: var(--amber, #d99a4a);
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7);
+  color: var(--amber, #a2a2a2);
+  text-shadow: 1px 1px 0 rgba(6, 6, 6, 0.7);
 }
 
 /* 分类色：只染左边框，避免整块颜色喧宾夺主。 */
-.dk-item--weapon { border-left: 3px solid #c96a4a; }
-.dk-item--part { border-left: 3px solid #8a9bb5; }
-.dk-item--ammo { border-left: 3px solid #b9a35c; }
-.dk-item--med { border-left: 3px solid #c25f63; }
-.dk-item--valuable { border-left: 3px solid #d9b64a; }
-.dk-item--key { border-left: 3px solid #7fae7a; }
-.dk-item--material { border-left: 3px solid #9a8f7e; }
-.dk-item--container { border-left: 3px solid #a07ab0; }
+.dk-item--weapon { border-left: 3px solid #7c7c7c; }
+.dk-item--part { border-left: 3px solid #999999; }
+.dk-item--ammo { border-left: 3px solid #a3a3a3; }
+.dk-item--med { border-left: 3px solid #747474; }
+.dk-item--valuable { border-left: 3px solid #b6b6b6; }
+.dk-item--key { border-left: 3px solid #a0a0a0; }
+.dk-item--material { border-left: 3px solid #909090; }
+.dk-item--container { border-left: 3px solid #868686; }
 
 /* 拖拽中的幽灵：挂在 body 上，必须 fixed 且不吃指针事件。 */
 .dk-item--ghost {
@@ -100,8 +100,8 @@
   margin: 0;
   pointer-events: none;
   opacity: 0.92;
-  border-color: var(--amber, #d99a4a);
-  box-shadow: 0 0 0 1px rgba(217, 154, 74, 0.5), 8px 10px 0 rgba(0, 0, 0, 0.45);
+  border-color: var(--amber, #a2a2a2);
+  box-shadow: 0 0 0 1px rgba(162, 162, 162, 0.5), 8px 10px 0 rgba(6, 6, 6, 0.45);
   transform: rotate(-0.6deg) scale(1.02);
 }
 
@@ -115,9 +115,9 @@
   align-items: center;
   justify-content: center;
   padding: clamp(12px, 3vw, 40px);
-  background: radial-gradient(circle at 50% 40%, rgba(10, 12, 10, 0.72), rgba(4, 5, 4, 0.9));
+  background: radial-gradient(circle at 50% 40%, rgba(17, 17, 17, 0.72), rgba(11, 11, 11, 0.9));
   font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif);
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-inv.is-on {
@@ -131,10 +131,10 @@
   max-height: 92vh;
   padding: clamp(14px, 2vw, 24px);
   overflow: hidden;
-  background: linear-gradient(to bottom, rgba(26, 27, 23, 0.985), rgba(12, 12, 10, 0.995));
-  border: 2px solid rgba(216, 207, 186, 0.26);
-  border-top: 3px solid var(--amber, #d99a4a);
-  box-shadow: var(--shadow-hard, 8px 10px 0 rgba(8, 9, 7, 0.55));
+  background: linear-gradient(to bottom, rgba(28, 28, 28, 0.985), rgba(18, 18, 18, 0.995));
+  border: 2px solid rgba(207, 207, 207, 0.26);
+  border-top: 3px solid var(--amber, #a2a2a2);
+  box-shadow: var(--shadow-hard, 8px 10px 0 rgba(15, 15, 15, 0.55));
 }
 
 .dk-inv__main {
@@ -151,7 +151,7 @@
   gap: 10px;
   width: clamp(210px, 22vw, 280px);
   flex: none;
-  border-left: 1px solid rgba(216, 207, 186, 0.16);
+  border-left: 1px solid rgba(207, 207, 207, 0.16);
   padding-left: clamp(12px, 1.6vw, 20px);
 }
 
@@ -167,7 +167,7 @@
   font-family: var(--font-display, serif);
   font-size: clamp(18px, 2.1vw, 24px);
   letter-spacing: 0.24em;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-inv__meta {
@@ -175,11 +175,11 @@
   gap: 14px;
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-inv__meta b {
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -193,7 +193,7 @@
   font-size: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-inv__slots {
@@ -209,25 +209,25 @@
   gap: 2px;
   min-width: 132px;
   padding: 7px 10px;
-  background: rgba(20, 21, 17, 0.9);
-  border: 1px solid rgba(216, 207, 186, 0.2);
-  border-left: 3px solid rgba(201, 106, 74, 0.8);
+  background: rgba(26, 26, 26, 0.9);
+  border: 1px solid rgba(207, 207, 207, 0.2);
+  border-left: 3px solid rgba(124, 124, 124, 0.8);
 }
 
 .dk-slot__key {
   font-size: 10px;
   letter-spacing: 0.18em;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-slot__name {
   font-size: 13px;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-slot__ammo {
   font-size: 11px;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -245,8 +245,8 @@
   gap: 6px;
   padding: 10px 12px;
   min-height: 120px;
-  background: rgba(18, 19, 16, 0.9);
-  border: 1px solid rgba(216, 207, 186, 0.18);
+  background: rgba(25, 25, 25, 0.9);
+  border: 1px solid rgba(207, 207, 207, 0.18);
 }
 
 .dk-inv__detail-name {
@@ -259,11 +259,11 @@
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-inv__detail-row b {
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -272,18 +272,18 @@
   margin-top: auto;
   font-size: 11px;
   line-height: 1.6;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-inv__hint kbd {
   display: inline-block;
   padding: 0 4px;
   margin: 0 1px;
-  border: 1px solid rgba(216, 207, 186, 0.3);
+  border: 1px solid rgba(207, 207, 207, 0.3);
   border-bottom-width: 2px;
   border-radius: 2px;
-  background: rgba(30, 30, 26, 0.9);
-  color: var(--bone, #d8cfba);
+  background: rgba(30, 30, 30, 0.9);
+  color: var(--bone, #cfcfcf);
   font-size: 10px;
 }
 
@@ -291,8 +291,8 @@
   align-self: flex-start;
   padding: 6px 14px;
   background: transparent;
-  border: 1px solid rgba(216, 207, 186, 0.3);
-  color: var(--ash, #9b9483);
+  border: 1px solid rgba(207, 207, 207, 0.3);
+  color: var(--ash, #949494);
   font-family: inherit;
   font-size: 12px;
   letter-spacing: 0.16em;
@@ -300,8 +300,8 @@
 }
 
 .dk-inv__close:hover {
-  color: var(--bone, #d8cfba);
-  border-color: var(--amber, #d99a4a);
+  color: var(--bone, #cfcfcf);
+  border-color: var(--amber, #a2a2a2);
 }
 
 /* ---------------------------------------------------------------- 仓库页（大厅） */
@@ -327,27 +327,27 @@
   overflow: auto;
   padding: 6px;
   /* 滚动区域自带一层暗底，避免格子线在滚动时"飘"。 */
-  background: rgba(8, 9, 7, 0.45);
+  background: rgba(15, 15, 15, 0.45);
 }
 
 .dk-stash__notice {
   min-height: 18px;
   font-size: 12px;
-  color: var(--amber, #d99a4a);
+  color: var(--amber, #a2a2a2);
 }
 
 .dk-stash__hint {
   font-size: 12px;
   line-height: 1.7;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }
 
 .dk-stash__hint b {
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
 }
 
 .dk-stash__error {
-  color: var(--blood, #c25f63);
+  color: var(--blood, #747474);
 }
 
 /* ---------------------------------------------------------------- 右键菜单 */
@@ -359,17 +359,17 @@
   flex-direction: column;
   min-width: 130px;
   padding: 4px;
-  background: rgba(18, 19, 16, 0.99);
-  border: 1px solid rgba(216, 207, 186, 0.3);
-  border-left: 3px solid var(--amber, #d99a4a);
-  box-shadow: 6px 8px 0 rgba(0, 0, 0, 0.5);
+  background: rgba(25, 25, 25, 0.99);
+  border: 1px solid rgba(207, 207, 207, 0.3);
+  border-left: 3px solid var(--amber, #a2a2a2);
+  box-shadow: 6px 8px 0 rgba(6, 6, 6, 0.5);
 }
 
 .dk-inv__menu-item {
   padding: 7px 10px;
   background: transparent;
   border: 0;
-  color: var(--bone, #d8cfba);
+  color: var(--bone, #cfcfcf);
   font-family: inherit;
   font-size: 12px;
   letter-spacing: 0.08em;
@@ -378,8 +378,8 @@
 }
 
 .dk-inv__menu-item:hover {
-  background: rgba(217, 154, 74, 0.16);
-  color: var(--amber, #d99a4a);
+  background: rgba(162, 162, 162, 0.16);
+  color: var(--amber, #a2a2a2);
 }
 
 /* 竖放的一列宽物品：名字竖排，否则只能显示成一个字加省略号。 */
@@ -395,5 +395,5 @@
 .dk-item--tiny .dk-item__name {
   font-size: 10px;
   letter-spacing: 0;
-  color: var(--ash, #9b9483);
+  color: var(--ash, #949494);
 }

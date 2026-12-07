@@ -26,7 +26,7 @@ import {
 } from '../shared/src/index.ts'
 import { LEVELS } from '../shared/src/level.ts'
 import { initPhysics } from '../shared/src/worldbuild.ts'
-import { ProfileStore, sanitizeProfileId } from '../server/src/profile.ts'
+import { ProfileStore, parseStashAction, sanitizeProfileId } from '../server/src/profile.ts'
 import { World } from '../server/src/world.ts'
 import type { WebSocket } from 'ws'
 
@@ -484,4 +484,46 @@ test('仓库操作：非法输入被拒绝且不改档案', () => {
   const item = store.stashView(id).grid.items[0]!
   const bad = store.stashAction(id, { op: 'move', area: 'grid', uid: item.item.uid, to: 'grid', x: 99, y: 99, rotated: false })
   assert.ok(bad.error)
+})
+
+test('仓库操作：一键整理把大件压到左上角，且不丢东西', () => {
+  const store = new ProfileStore(null)
+  const id = '强迫症'
+  // 先把新手物品全塞进准备栏，再往仓库里丢几件乱放的
+  const stash = store.stashView(id)
+  for (const entry of stash.grid.items) {
+    store.stashAction(id, { op: 'autoPrep', uid: entry.item.uid })
+  }
+  store.depositItems(id, [
+    instance('valuable_watch', 1, 3_000_001),
+    instance('medkit_small', 1, 3_000_002),
+    instance('weapon_winfield', 1, 3_000_003),
+  ])
+  // 手动把枪挪到右下角，制造"应该被整理回来"的状态
+  const rifle = store.stashView(id).grid.items.find((entry) => entry.item.def === itemDefByKey('weapon_winfield')!.id)!
+  const moved = store.stashAction(id, { op: 'move', area: 'grid', uid: rifle.item.uid, to: 'grid', x: 6, y: 18, rotated: false })
+  assert.equal(moved.error, undefined)
+
+  const before = store.stashView(id).grid.items.map((entry) => entry.item.uid).sort((a, b) => a - b)
+  const packed = store.stashAction(id, { op: 'pack', area: 'grid' })
+  assert.equal(packed.error, undefined)
+  assert.equal(packed.notice, '已整理')
+
+  const after = store.stashView(id).grid.items
+  assert.deepEqual(
+    after.map((entry) => entry.item.uid).sort((a, b) => a - b),
+    before,
+    '整理不能让物品凭空消失',
+  )
+  const placedRifle = after.find((entry) => entry.item.uid === rifle.item.uid)!
+  assert.equal(placedRifle.x, 0)
+  assert.equal(placedRifle.y, 0)
+})
+
+test('仓库操作：非法的整理请求被拒绝（缺 area）', () => {
+  const store = new ProfileStore(null)
+  assert.equal(store.stashAction('整理的人', { op: 'pack', area: 'grid' }).error, undefined)
+  // parseStashAction 是白名单：类型层面挡住了非法值，这里直接验证解析器
+  assert.equal(parseStashAction({ op: 'pack' }), null)
+  assert.deepEqual(parseStashAction({ op: 'pack', area: 'prep' }), { op: 'pack', area: 'prep' })
 })

@@ -17,6 +17,7 @@ import {
   STASH_ROWS,
   itemDef,
   type GridContainer,
+  type ItemInstance,
 } from '@dk/shared'
 import { createGridView } from './grid-view.ts'
 import { fetchStash, postStashAction, type StashView } from './profile.ts'
@@ -42,6 +43,15 @@ export function createStashPanel(): StashPanel {
   const stashLabel = document.createElement('div')
   stashLabel.className = 'dk-inv__label'
   stashLabel.textContent = `仓库 · ${STASH_COLS}×${STASH_ROWS}`
+  const stashBar = document.createElement('div')
+  stashBar.className = 'dk-stash__bar'
+  const sortBtn = document.createElement('button')
+  sortBtn.type = 'button'
+  sortBtn.className = 'dk-inv__sort'
+  sortBtn.textContent = '整 理'
+  sortBtn.title = '合并同类堆叠，大件优先，左上角压紧'
+  sortBtn.addEventListener('click', () => void send({ op: 'pack', area: 'grid' }))
+  stashBar.append(stashLabel, sortBtn)
   const scroll = document.createElement('div')
   scroll.className = 'dk-stash__scroll'
   const notice = document.createElement('div')
@@ -50,7 +60,7 @@ export function createStashPanel(): StashPanel {
   stashHint.className = 'dk-stash__hint'
   stashHint.innerHTML =
     '拖动整理 · 拖动中按 <b>R</b> 旋转<br />右键：<b>卖出</b> / <b>放进准备栏</b><br />双击物品：直接放进准备栏'
-  left.append(stashLabel, scroll, notice, stashHint)
+  left.append(stashBar, scroll, notice, stashHint)
 
   const prepLabel = document.createElement('div')
   prepLabel.className = 'dk-inv__label'
@@ -61,9 +71,21 @@ export function createStashPanel(): StashPanel {
   prepHint.className = 'dk-stash__hint'
   prepHint.innerHTML =
     '这里的东西<strong>出击时原样变成你的背包</strong>。<br />撤离成功才带得回来；死了就留在局里了 —— 这就是塔科夫式的风险。'
-  right.append(prepLabel, coinsEl, prepHint)
+
+  // 选中详情：仓库有 200 格，光看名字很难判断"这堆值钱还是占地方"。
+  // 面板只读，不承担任何操作 —— 操作仍在右键菜单里。
+  const detail = document.createElement('div')
+  detail.className = 'dk-inv__detail'
+  const detailName = document.createElement('div')
+  detailName.className = 'dk-inv__detail-name'
+  detailName.textContent = '未选中'
+  const detailRows = document.createElement('div')
+  detail.append(detailName, detailRows)
+
+  right.append(prepLabel, coinsEl, detail, prepHint)
 
   let stash: StashView | null = null
+  let selected: number | null = null
   let busy = false
 
   const stashGrid = createGridView({
@@ -74,6 +96,7 @@ export function createStashPanel(): StashPanel {
       },
       onContext: (uid, event) => openMenu(event.clientX, event.clientY, uid, 'grid'),
       onActivate: (uid) => void send({ op: 'autoPrep', uid }),
+      onSelect: (uid) => select(uid),
     },
   })
   const prepGrid = createGridView({
@@ -83,16 +106,67 @@ export function createStashPanel(): StashPanel {
         return true
       },
       onContext: (uid, event) => openMenu(event.clientX, event.clientY, uid, 'prep'),
+      onSelect: (uid) => select(uid),
     },
   })
   scroll.append(stashGrid.el)
-  right.insertBefore(prepGrid.el, prepHint)
+  right.insertBefore(prepGrid.el, detail)
 
+  /** 选中详情：只读。找不到（卖掉了/搬走了）就退回未选中。 */
+  function select(uid: number): void {
+    selected = uid
+    renderDetail();
+  }
+
+  function renderDetail(): void {
+    detailRows.replaceChildren()
+    const found = selected === null ? null : locateItem(selected)
+    detail.classList.toggle('is-empty', found === null)
+    if (!found) {
+      detail.classList.add('is-empty')
+      detailName.textContent = '未选中'
+      return
+    }
+    const def = itemDef(found.item.def)
+    if (!def) return
+    detail.classList.remove('is-empty')
+    detailName.textContent = def.name
+    const rows: [string, string][] = [
+      ['数量', String(found.item.count)],
+      ['占格', `${def.w}×${def.h}`],
+      ['单重', `${def.weight} kg`],
+      ['基准价', `${def.value * found.item.count}`],
+      ['位置', found.area === 'grid' ? '仓库' : '准备栏'],
+    ]
+    if (def.grid) rows.push(['内部', `${def.grid.cols}×${def.grid.rows}`])
+    for (const [key, value] of rows) {
+      const row = document.createElement('div')
+      row.className = 'dk-inv__detail-row'
+      const k = document.createElement('span')
+      k.textContent = key
+      const v = document.createElement('b')
+      v.textContent = value
+      row.append(k, v)
+      detailRows.append(row)
+    }
+  }
+
+  function locateItem(uid: number): { item: ItemInstance; area: 'grid' | 'prep' } | null {
+    for (const area of ['grid', 'prep'] as const) {
+      const container = area === 'grid' ? stash?.grid : stash?.prep
+      const placed = container?.items.find((entry) => entry.item.uid === uid)
+      if (placed) return { item: placed.item, area }
+    }
+    return null
+  }
   function render(next: StashView, coins: number): void {
     stash = next
     stashGrid.update(next.grid)
     prepGrid.update(next.prep)
     coinsEl.innerHTML = `金币 <b>$${coins}</b>`
+    // 每次回包都重算详情：东西可能刚被卖掉或搬进准备栏，
+    // 留着旧数字会让玩家以为"还在仓库里"。
+    renderDetail()
   }
 
   async function refresh(): Promise<void> {

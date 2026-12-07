@@ -145,3 +145,20 @@ node tools/qa-bench.mjs --w 1920 --h 1080 --require-gpu \
 
 修复后两局 40 秒实机走查 0 断档，快照最差间隔 8s → 472ms；600 帧基准
 与前十轮持平。
+
+## polish14：黑白西部主题（第十三轮）
+
+这一轮只动 CSS / 字体 / 少量 DOM 文案，3D 渲染管线一行没改。仍然跑了两档基准
+确认"改界面没有偷偷加渲染成本"：
+
+| 场景 | 文件 | avg | median | p99 | hitches |
+|---|---|---|---|---|---|
+| 1080p quality | `bench-theme-1080.json` | 16.67 | 16.7 | 16.8 | 0 |
+| 720p performance | `bench-theme.json` | 16.67 | 16.7 | 16.8 | 0 |
+
+新增的两个字体是 latin 子集 woff2（19KB + 28KB），同源、`font-display: swap`，
+首屏只影响文字字形切换，不阻塞布局。`#grain` 仍是静止层（§ polish9 的结论：
+满屏 fixed 层每帧抖动会让 multiply 把后景重读一遍）。
+
+CSS 体积从 ~140KB 涨到 152KB（theme-west.css ≈ 45KB 未压缩）：换来的是
+"改主题只改覆盖层、不碰 5000 行布局"的可维护性，运行时解析成本可忽略。

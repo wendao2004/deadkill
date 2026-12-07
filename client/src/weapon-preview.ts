@@ -128,14 +128,17 @@ export class WeaponPreview {
     this.scene.environment = this.envTexture.texture
     this.scene.environmentIntensity = 0.95
 
-    this.scene.add(new HemisphereLight(0x9db2c8, 0x120e0a, 1.15))
-    this.key = new DirectionalLight(0xffd0a0, 4.4)
+    // 台面的光是"展柜"，不是"沼泽夜色"。
+    // 主界面已经改成黑白西部，预览台如果还打着暖橙主光 + 冷蓝补光，枪本身会
+    // 变成一个彩色异物 —— 所以三盏灯全部退到中性白，只靠明暗塑形。
+    this.scene.add(new HemisphereLight(0xc8c8c8, 0x121212, 1.15))
+    this.key = new DirectionalLight(0xffffff, 4.4)
     this.key.position.set(1.6, 2.2, 1.2)
     this.scene.add(this.key)
-    const fill = new DirectionalLight(0x8fb6e0, 1.7)
+    const fill = new DirectionalLight(0xdedede, 1.7)
     fill.position.set(-2, 0.6, 1.4)
     this.scene.add(fill)
-    this.rim = new PointLight(0x6fa8ff, 8, 4, 2)
+    this.rim = new PointLight(0xffffff, 8, 4, 2)
     this.rim.position.set(-0.4, 0.3, -1.4)
     this.scene.add(this.rim)
 
@@ -155,7 +158,7 @@ export class WeaponPreview {
     this.scene.add(this.floor)
     this.ring = new Mesh(
       new RingGeometry(0.72, 0.735, 72),
-      new MeshBasicMaterial({ color: 0xd99a4a, transparent: true, opacity: 0.5, toneMapped: false }),
+      new MeshBasicMaterial({ color: 0xe9e7e1, transparent: true, opacity: 0.42, toneMapped: false }),
     )
     this.ring.rotation.x = -Math.PI / 2
     this.ring.scale.setScalar(0.52)

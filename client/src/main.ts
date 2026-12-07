@@ -49,6 +49,15 @@ import {
   type Toast,
 } from './overlay.ts'
 
+/**
+ * 主题层必须最后引入。
+ *
+ * Vite 按模块求值顺序把 CSS 抽成 <style>，等宽选择器下后者胜出 —— 这就是
+ * 整个"覆盖层"方案成立的前提。放在任何组件 import 之前，都会被 menu.css /
+ * hud.css 里的同权重规则重新盖回去，表现为"改了一半没生效"，极难排查。
+ */
+import './theme-west.css'
+
 function need<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id)
   if (!el) throw new Error(`缺少 DOM 节点 #${id}`)

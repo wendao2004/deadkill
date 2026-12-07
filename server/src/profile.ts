@@ -30,6 +30,7 @@ import {
   tryAddToContainer,
   moveWithin,
   splitWithin,
+  packContainer,
   findSlot,
   removeItem as removeFromContainer,
   itemDef,
@@ -85,16 +86,26 @@ export type StashAction =
   | { op: 'sell'; area: 'grid' | 'prep'; uid: number }
   /** 一键塞进出击准备栏（自动找位）。 */
   | { op: 'autoPrep'; uid: number }
+  /** 一键整理：合并堆叠 + 大件优先 + 左上角压紧。 */
+  | { op: 'pack'; area: 'grid' | 'prep' }
 
 /**
  * 解析客户端发来的仓库操作（HTTP body 是任意 JSON）。
  *
- * 白名单式：只认四种 op，uid 必须是正整数，坐标必须是 0..255 的整数。
+ * 白名单式：只认五种 op，uid 必须是正整数，坐标必须是 0..255 的整数。
  * 少了这层，`NaN` 会一路传进占格计算，表现成"仓库偶尔放不下东西"。
  */
 export function parseStashAction(raw: unknown): StashAction | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
+
+  // 整理不需要 uid：它作用于整个容器。放在 uid 校验之前，
+  // 否则一个合法的整理请求会因为 uid 缺省被判成非法包。
+  if (o.op === 'pack') {
+    const area = o.area === 'grid' || o.area === 'prep' ? o.area : null
+    if (!area) return null
+    return { op: 'pack', area }
+  }
   const uid = Number(o.uid)
   if (!Number.isInteger(uid) || uid <= 0 || uid > 0x7fffffff) return null
   const area = (v: unknown): 'grid' | 'prep' | null => (v === 'grid' || v === 'prep' ? v : null)
@@ -419,6 +430,13 @@ export class ProfileStore {
       return { stash: p.stash, coins: p.coins }
     }
 
+    if (action.op === 'pack') {
+      const packed = packContainer(areaOf(action.area))
+      commit(action.area, packed)
+      this.dirty = true
+      this.save()
+      return { stash: p.stash, coins: p.coins, notice: '已整理' }
+    }
     // sell
     const container = areaOf(action.area)
     const placed = container.items.find((entry) => entry.item.uid === action.uid)

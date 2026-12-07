@@ -189,6 +189,7 @@ import {
   tryAddItem,
   moveItem,
   splitItem,
+  packContainer,
   dropItem,
   findItemDeep,
   itemDef,
@@ -3197,6 +3198,14 @@ export class World {
         player.inventory = result.inventory
         const def = result.item ? itemDef(result.item.def) : null
         if (def) this.sendText(player, `丢弃 ${def.name} ×${result.item!.count}`)
+        break
+      }
+      case 'pack': {
+        // 整理是纯函数：把两个容器各自压紧一遍，再一次性写回。
+        player.inventory = {
+          pockets: packContainer(player.inventory.pockets),
+          backpack: packContainer(player.inventory.backpack),
+        }
         break
       }
       case 'use': {

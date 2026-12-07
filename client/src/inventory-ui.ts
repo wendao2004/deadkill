@@ -57,9 +57,15 @@ export function createInventoryUi(options: {
   meta.className = 'dk-inv__meta'
   const weightEl = document.createElement('span')
   const valueEl = document.createElement('span')
+  /** 一键整理：服务端跑 packContainer，回包重画。 */
+  const sortBtn = document.createElement('button')
+  sortBtn.type = 'button'
+  sortBtn.className = 'dk-inv__sort'
+  sortBtn.textContent = '整 理'
+  sortBtn.addEventListener('click', () => options.onAction({ op: 'pack' }))
   const slotEl = document.createElement('span')
   meta.append(weightEl, valueEl, slotEl)
-  head.append(title, meta)
+  head.append(title, meta, sortBtn)
   main.append(head)
 
   // ---- 装备槽（只读） ----
@@ -206,12 +212,15 @@ export function createInventoryUi(options: {
   function renderDetail(): void {
     detailRows.replaceChildren()
     const found = selected === null ? null : findItem(selected)
+    detail.classList.toggle('is-empty', found === null)
     if (!found) {
+      detail.classList.add('is-empty')
       detailName.textContent = '未选中'
       return
     }
     const def = itemDef(found.item.def)
     if (!def) return
+    detail.classList.remove('is-empty')
     detailName.textContent = def.name
     const rows: [string, string][] = [
       ['数量', String(found.item.count)],

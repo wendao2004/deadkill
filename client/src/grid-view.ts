@@ -28,6 +28,8 @@ export interface GridHandlers {
   onContext?: (uid: number, event: MouseEvent) => void
   /** 双击（仓库里用来"一键放进准备栏"）。 */
   onActivate?: (uid: number) => void
+  /** 单击选中（不移动）。仓库用它把右侧详情面板填上。 */
+  onSelect?: (uid: number) => void
   /** 拖到所有网格之外松手。 */
   onDropOutside?: (uid: number) => void
 }
@@ -231,7 +233,9 @@ class GridView {
     if (!drag) return
     // 没移动 = 点击，不是拖拽：不触发移动（右键/双击各有自己的入口）。
     if (!drag.moved) {
+      const uid = drag.uid
       this.endDrag(false)
+      this.handlers.onSelect?.(uid)
       return
     }
     const w = drag.rotated ? drag.def.h : drag.def.w
