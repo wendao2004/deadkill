@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DEAD KILL — 资产烘焙台</title>
+    <style>
+      /*
+        这不是给玩家看的页面，是离线烘焙用的画布。
+        它只在 `pnpm dev` 下存在（没有进 vite 的多页入口），
+        由 tools/bake-assets.mjs 用无头 Chrome 打开、逐件渲染、导出 PNG。
+        背景透明：图标要贴在背包的纸卡上，带底色就死了。
+      */
+      html, body { margin: 0; height: 100%; background: transparent; }
+      #stage { position: fixed; left: 0; top: 0; }
+      #stage canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module" src="/src/bake.ts"></script>
+  </body>
+</html>

@@ -17,6 +17,7 @@
  */
 
 import { itemDef, type GridContainer, type ItemDef, type ItemInstance } from '@dk/shared'
+import { itemIcon, onIconsReady } from './item-icons.ts'
 import './inventory.css'
 
 export const GRID_CELL = 56
@@ -74,6 +75,17 @@ class GridView {
     return drag?.source === this
   }
 
+  /**
+   * 用最后一次 `update` 的数据重画一遍。
+   *
+   * 图标是异步到的（manifest 走网络），而网格可能已经先画好了 —— 那时卡片
+   * 是纯文字。图标一到就重画，玩家看到的是"打开背包就有图"，而不是
+   * "这次没图、下次才有"。
+   */
+  rerender(): void {
+    this.update(this.container)
+  }
+
   update(container: GridContainer): void {
     this.container = container
     this.el.style.setProperty('--cols', String(container.cols))
@@ -122,6 +134,20 @@ class GridView {
     label.className = 'dk-item__name'
     label.textContent = shortName(def.name, w * h)
     node.append(label)
+
+    // 烘焙图标：离线渲染好的 PNG（见 tools/bake-assets.mjs）。
+    // 有图标时名字降级成"图注"，没有图标就还是纯文字卡片 —— 两条路都能用。
+    const icon = itemIcon(def.key)
+    if (icon !== null) {
+      node.classList.add('has-icon')
+      const img = document.createElement('img')
+      img.className = 'dk-item__icon'
+      img.src = icon
+      img.alt = ''
+      img.draggable = false
+      node.append(img)
+    }
+
     if (item.count > 1) {
       const count = document.createElement('span')
       count.className = 'dk-item__count'
@@ -151,6 +177,16 @@ class GridView {
     const ghost = document.createElement('div')
     ghost.className = `dk-item dk-item--${def.kind} dk-item--ghost`
     ghost.innerHTML = `<span class="dk-item__name">${escapeHtml(shortName(def.name, (rotated ? def.h : def.w) * (rotated ? def.w : def.h)))}</span>`
+    const ghostIcon = itemIcon(def.key)
+    if (ghostIcon !== null) {
+      ghost.classList.add('has-icon')
+      const img = document.createElement('img')
+      img.className = 'dk-item__icon'
+      img.src = ghostIcon
+      img.alt = ''
+      img.draggable = false
+      ghost.append(img)
+    }
     if (item.count > 1) {
       const count = document.createElement('span')
       count.className = 'dk-item__count'
@@ -277,6 +313,12 @@ export function createGridView(options: { cell?: number; handlers: GridHandlers 
     },
   }
 }
+
+// 图标就绪 → 所有活着的网格重画一次。挂在模块级只注册一次；网格本身不关心
+// 图从哪来、什么时候来。
+onIconsReady(() => {
+  for (const view of registry) view.rerender()
+})
 
 /** 拖拽中按下的键要不要吞掉（R 换宽高、Esc 取消）。 */
 export function isDraggingItem(): boolean {

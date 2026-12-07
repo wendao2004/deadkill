@@ -57,6 +57,7 @@ import {
  * hud.css 里的同权重规则重新盖回去，表现为"改了一半没生效"，极难排查。
  */
 import './theme-west.css'
+import { loadItemIcons } from './item-icons.ts'
 
 function need<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id)
@@ -67,6 +68,9 @@ function need<T extends HTMLElement>(id: string): T {
 // 诊断全局必须装在任何可能抛错的东西之前：模块初始化阶段的异常也要进
 // __errors，否则"打不开"在无头环境里只会表现为一个空白页面。
 installDiagnostics()
+
+// 烘焙图标：manifest 是一次小请求，失败也不影响开局（卡片退回纯文字）。
+void loadItemIcons()
 
 const app = need('app')
 const menuRoot = need('menu')

@@ -15,7 +15,9 @@
     "qa:bench": "node tools/qa-bench.mjs",
     "qa:maps": "node --experimental-strip-types tools/map-audit.mjs",
     "typecheck": "pnpm -F @dk/shared typecheck && pnpm -F @dk/server typecheck && pnpm -F @dk/client typecheck",
-    "start": "pnpm -F @dk/server start"
+    "start": "pnpm -F @dk/server start",
+    "bake:assets": "node tools/bake-assets.mjs",
+    "bake:check": "node tools/bake-assets.mjs --check"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

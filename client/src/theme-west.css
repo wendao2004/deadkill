@@ -874,6 +874,84 @@
   font-size: 12px;
 }
 
+/* ------------------------------------------------------- 8.2 烘焙图标 */
+
+/*
+  图标是离线烘好的木刻插图（tools/bake-assets.mjs）：透明底、四档灰、左上 3/4 光。
+  贴在纸卡上时它应该是"印上去的"，所以不加圆角、不加投影、不描边；
+  位置略偏上，给底部那行图注留出空间。
+*/
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item__icon {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  /* 图标本身是深灰，纸张是暖白；压一点对比让轮廓更"硬"，接近木刻。 */
+  filter: contrast(1.08);
+}
+
+/* 有图标时，名字退成一行图注：缩小、压到底部、最多一条省略号。 */
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item.has-icon {
+  justify-content: flex-end;
+  padding: 2px 4px 3px;
+}
+
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item.has-icon .dk-item__name {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  font-size: 9px;
+  line-height: 1.1;
+  letter-spacing: 0;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 竖向卡片：图标缩到上半段，图注横排（竖排会把"急救包"挤成三行）。
+   图注必须单行省略：1×2 的卡片宽 52px，"小急救包"四个字换行就会压到数量上。 */
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item--narrow.has-icon .dk-item__name {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  max-height: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item--narrow.has-icon .dk-item__icon {
+  top: 40%;
+  width: 86%;
+  height: 62%;
+}
+
+/* 1×1：图标占满，名字直接省掉（56px 里放不下"图 + 字"）。 */
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item--tiny.has-icon .dk-item__name {
+  display: none;
+}
+
+/* 数量挪到右上角：1×2 的卡片宽 52px，图注与数量分左右放必然互相压。
+   数量在右上、图注在底部整行，两者各占一条边。 */
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item.has-icon .dk-item__count {
+  right: 3px;
+  bottom: auto;
+  top: 2px;
+  font-size: 11px;
+  line-height: 1;
+}
+:is(.dk-menu.dk-menu, .dk-inv) .dk-item--tiny.has-icon .dk-item__icon {
+  top: 44%;
+  width: 88%;
+  height: 88%;
+}
+
 :is(.dk-menu.dk-menu, .dk-inv) .dk-item.dk-item--ghost {
   transform: none;
   box-shadow: 0 0 0 1px rgba(233, 231, 225, 0.35);

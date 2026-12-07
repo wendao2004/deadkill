@@ -1,0 +1,71 @@
+{
+  "generatedAt": "2026-12-07T09:34:50.937Z",
+  "size": 256,
+  "items": {
+    "ammo_45lc": {
+      "file": "items/ammo_45lc.png",
+      "bytes": 12800,
+      "sha1": "49bcafe7203e"
+    },
+    "ammo_12g": {
+      "file": "items/ammo_12g.png",
+      "bytes": 12288,
+      "sha1": "39cb0bc5eb27"
+    },
+    "medkit_small": {
+      "file": "items/medkit_small.png",
+      "bytes": 11821,
+      "sha1": "d3260f928d39"
+    },
+    "medkit_large": {
+      "file": "items/medkit_large.png",
+      "bytes": 13803,
+      "sha1": "3702275c2c57"
+    },
+    "valuable_watch": {
+      "file": "items/valuable_watch.png",
+      "bytes": 13509,
+      "sha1": "6c1a0cd9a4e7"
+    },
+    "valuable_icon": {
+      "file": "items/valuable_icon.png",
+      "bytes": 9417,
+      "sha1": "9a33019ea3e4"
+    },
+    "key_sawmill": {
+      "file": "items/key_sawmill.png",
+      "bytes": 6777,
+      "sha1": "66bc5b4eb3a0"
+    },
+    "material_gear": {
+      "file": "items/material_gear.png",
+      "bytes": 10718,
+      "sha1": "0b27cfdba6b9"
+    },
+    "part_scope4": {
+      "file": "items/part_scope4.png",
+      "bytes": 13576,
+      "sha1": "ad07a29bfe00"
+    },
+    "part_brake": {
+      "file": "items/part_brake.png",
+      "bytes": 14026,
+      "sha1": "dd88e2a4bbd9"
+    },
+    "bag_small": {
+      "file": "items/bag_small.png",
+      "bytes": 12412,
+      "sha1": "c835abad838d"
+    },
+    "valuable_liquor": {
+      "file": "items/valuable_liquor.png",
+      "bytes": 9929,
+      "sha1": "b73e5e71c7c0"
+    },
+    "weapon_winfield": {
+      "file": "items/weapon_winfield.png",
+      "bytes": 9592,
+      "sha1": "f82d63990e08"
+    }
+  }
+}

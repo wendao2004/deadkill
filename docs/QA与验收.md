@@ -456,3 +456,20 @@ node .qa-shots/ui-shot.mjs --out .qa-shots/final-ui \
 | `tests/inventory.test.ts`（22） | 原 17 条 + `packContainer` 5 条（合并守恒、超堆拆分、大件优先、装不下原样返回、竖放仍能放） |
 | `tests/inventory-protocol.test.ts`（6） | 五种 op 往返（含 `pack`）、非法 uid/坐标、长度截断 |
 | `tests/profile.test.ts` 仓库段（9） | 新手仓库、准备栏、重新发号、仓库满折金币、卖出、**一键整理** |
+
+### 资产烘焙（第十四轮）
+
+```bash
+pnpm bake:assets     # 全量重烘（需要 pnpm dev 在跑）
+pnpm bake:check      # 只比对，不写盘；有差异退出码 1
+```
+
+验收点：
+
+1. `client/public/baked/items/` 下每件物品一张 256×256 透明 PNG；
+   `manifest.json` 的 `bytes/sha1` 与文件一致（`bake:check` 应报 0 差异）。
+2. 仓库与局内背包的物品卡显示烘焙图标：1×1 只有图与数量，1×2/2×2 是图 + 单行图注。
+3. 把 `client/public/baked/manifest.json` 临时改名后刷新：卡片应退回**纯文字**
+   且没有报错 —— 图标永远不能成为"打不开背包"的理由。
+4. `pnpm test` 里 `tests/baked-assets.test.ts` 四条全绿；新增物品没烘图时
+   第四条会红，提示具体的 key。
